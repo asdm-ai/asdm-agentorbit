@@ -858,15 +858,15 @@ volumes:
 
 ### 📊 项目进度总览
 
-**当前阶段：** Phase 3 进行中（前端 UI 完成，待实现 API 联调）
+**当前阶段：** Phase 3 进行中（前端 UI 和配置页面完成，待实现 API 联调）
 
-**总体完成度：** 约 65%
+**总体完成度：** 约 70%
 
 | 阶段                   | 完成度 | 状态        | 说明                                                                                      |
 | ---------------------- | ------ | ----------- | ----------------------------------------------------------------------------------------- |
 | Phase 1: 基础架构搭建  | 100%   | 🟢 已完成   | Monorepo、TypeScript、ESLint、Prettier、TailwindCSS、Zustand、TanStack Query 全部配置完成 |
 | Phase 2: OpenClaw 集成 | 100%   | 🟢 已完成   | WebSocket、HTTP、认证、AgentRunner 完整实现，单元测试完成                                  |
-| Phase 3: 核心功能开发  | 75%    | 🟡 进行中   | 前端 UI 已完成，使用模拟数据，待实现 API 路由和前后端联调                               |
+| Phase 3: 核心功能开发  | 80%    | 🟡 进行中   | 前端 UI 和配置管理页面已完成，使用模拟数据，待实现 API 路由和前后端联调                   |
 | Phase 4: 功能完善      | 10%    | 🔴 尚未开始 | 仅有类型定义和后端基础                                                                    |
 | Phase 5: 测试与部署    | 10%    | 🔴 刚启动   | 测试框架已配置，单元测试完成                                                              |
 
@@ -886,6 +886,13 @@ volumes:
   - `StreamingMessage` - 流式消息展示，带打字动画
   - `useChat` Hook - 消息发送和流式响应逻辑
 - ✅ 前端状态管理完整实现（chatStore、settingsStore）
+- ✅ 配置管理页面完整实现：
+  - API 配置（API 基础 URL、Gateway URL、Gateway Token）
+  - UI 配置（主题、语言、字体大小）
+  - 模型配置（默认模型、温度、最大 Token 数）
+  - 功能开关（流式响应、工具调用、记忆功能）
+  - 配置持久化（自动保存到本地存储）
+  - 导航集成（侧边栏视图切换）
 - ⚠️ 后端路由未集成（返回 501，待实现 /chat/stream 等）
 - ⚠️ 前端使用模拟数据（simulateStreamResponse，待调用后端 API）
 
@@ -936,20 +943,22 @@ volumes:
   - `agent-runner.test.ts` - Agent Runner 测试
   - `testUtils.ts` - 测试工具和 mock
 
-### Phase 3: 核心功能开发（第 5-7 周） - 进度: 75%
+### Phase 3: 核心功能开发（第 5-7 周） - 进度: 80%
 
 - [x] 实现对话界面 UI 组件（完整实现，包括 MessageItem、MessageList、MessageInput、ChatContainer）
 - [x] 实现消息流式渲染（前端完整实现，支持打字动画效果）
 - [x] 实现会话管理功能（前端 Zustand store 完整实现）
-- [ ] 实现配置管理页面（仅有骨架代码）
+- [x] 实现配置管理页面（完整实现，包括 API/UI/模型/功能配置）
 - [ ] 实现后端 API 路由（当前返回 501，待集成 AgentRunner）
 - [ ] 实现前端 API 调用（当前使用模拟数据，待调用后端接口）
 - [ ] 前后端联调测试
 
 **已完成：**
-- ✅ 前端状态管理
-- ✅ 消息渲染逻辑
-- ✅ 对话界面 UI 组件
+- ✅ 前端状态管理（chatStore、settingsStore）
+- ✅ 消息渲染逻辑（MessageItem、MessageList、StreamingMessage）
+- ✅ 对话界面 UI 组件（ChatContainer、MessageInput）
+- ✅ 配置管理页面（SettingsPage，549行，包含完整配置表单和持久化）
+- ✅ 导航系统（Sidebar 视图切换、App 状态管理）
 
 **待完成：** 后端 API 路由实际实现、前端 API 客户端集成、前后端联调
 
