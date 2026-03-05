@@ -44,7 +44,7 @@ export interface SettingsState {
 
 const initialState = {
   // API 配置
-  apiBaseUrl: 'http://localhost:3000',
+  apiBaseUrl: 'http://localhost:3001',
   gatewayUrl: 'ws://localhost:18789',
   gatewayToken: '',
 

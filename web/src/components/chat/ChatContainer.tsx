@@ -110,7 +110,7 @@ export const ChatContainer: React.FC<ChatContainerProps> = ({ children }) => {
         </div>
       </div>
       {/* 对话内容 */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>{children}</div>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>{children}</div>
     </div>
   );
 };

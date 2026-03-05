@@ -1,0 +1,410 @@
+/**
+ * API Client
+ *
+ * 封装所有后端 API 调用
+ */
+
+// ==================== Types ====================
+
+export interface SendMessageRequest {
+  message: string;
+  sessionId?: string;
+  model?: string;
+  temperature?: number;
+  maxTokens?: number;
+  systemPrompt?: string;
+}
+
+export interface SendResponse {
+  success: true;
+  data: {
+    response: string;
+    sessionId: string;
+    messageId: string;
+    model: string;
+    toolCalls?: Array<{
+      callId: string;
+      toolName: string;
+      result: unknown;
+    }>;
+    usage?: {
+      promptTokens: number;
+      completionTokens: number;
+      totalTokens: number;
+    };
+    finishReason: string;
+    duration: number;
+  };
+}
+
+export interface StreamEventData {
+  type: 'start' | 'token' | 'tool_call' | 'tool_result' | 'complete' | 'end' | 'error';
+  sessionId?: string;
+  content?: string;
+  toolCall?: {
+    callId: string;
+    toolName: string;
+    args: string;
+  };
+  result?: {
+    callId: string;
+    toolName: string;
+    result: unknown;
+  };
+  data?: {
+    messageId?: string;
+    model?: string;
+    toolCalls?: unknown[];
+    usage?: {
+      promptTokens: number;
+      completionTokens: number;
+      totalTokens: number;
+    };
+    finishReason: string;
+    duration: number;
+  };
+  error?: string;
+}
+
+export interface SessionInfo {
+  sessionId: string;
+  messageCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SessionDetail extends SessionInfo {
+  messages: Array<{ role: string; content: string }>;
+}
+
+export interface ConfigData {
+  gatewayUrl: string;
+  defaultModel: string;
+  enableTools: boolean;
+  defaultTemperature: number;
+  defaultMaxTokens: number;
+}
+
+export interface ModelInfo {
+  id: string;
+  name: string;
+  description?: string;
+}
+
+export interface AuthStatus {
+  authenticated: boolean;
+  gatewayConnected: boolean;
+  message: string;
+}
+
+export interface HealthStatus {
+  status: string;
+  timestamp: string;
+  uptime: number;
+  environment: string;
+}
+
+// ==================== API Client Class ====================
+
+export class ApiClient {
+  private baseUrl: string;
+  private token: string;
+
+  constructor(baseUrl: string, token: string = '') {
+    this.baseUrl = baseUrl;
+    this.token = token;
+  }
+
+  private getHeaders(): HeadersInit {
+    const headers: HeadersInit = {
+      'Content-Type': 'application/json',
+    };
+    if (this.token) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+    }
+    return headers;
+  }
+
+  private async handleResponse<T>(response: Response): Promise<T> {
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+      throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
+    }
+    return response.json();
+  }
+
+  // ==================== Chat API ====================
+
+  /**
+   * 发送消息（非流式）
+   */
+  async sendMessage(request: SendMessageRequest): Promise<SendResponse['data']> {
+    const url = `${this.baseUrl}/api/chat/send`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify(request),
+    });
+
+    const result = await this.handleResponse<{ success: true; data: SendResponse['data'] }>(response);
+    return result.data;
+  }
+
+  /**
+   * 流式发送消息
+   */
+  async *streamMessage(request: SendMessageRequest): AsyncGenerator<StreamEventData, void, unknown> {
+    const url = `${this.baseUrl}/api/chat/stream`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify(request),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+      throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
+    }
+
+    const reader = response.body?.getReader();
+    if (!reader) {
+      throw new Error('Response body is not readable');
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const data = line.slice(6);
+            if (data.trim()) {
+              try {
+                const event: StreamEventData = JSON.parse(data);
+                yield event;
+              } catch (error) {
+                console.error('Failed to parse SSE data:', data, error);
+              }
+            }
+          }
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  /**
+   * 获取会话列表
+   */
+  async getSessions(): Promise<SessionInfo[]> {
+    const url = `${this.baseUrl}/api/chat/sessions`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+
+    const result = await this.handleResponse<{ success: true; data: SessionInfo[] }>(response);
+    return result.data;
+  }
+
+  /**
+   * 获取会话详情
+   */
+  async getSession(sessionId: string): Promise<SessionDetail> {
+    const url = `${this.baseUrl}/api/chat/sessions/${sessionId}`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+
+    const result = await this.handleResponse<{ success: true; data: SessionDetail }>(response);
+    return result.data;
+  }
+
+  /**
+   * 删除会话
+   */
+  async deleteSession(sessionId: string): Promise<void> {
+    const url = `${this.baseUrl}/api/chat/sessions/${sessionId}`;
+    const response = await fetch(url, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+    });
+
+    await this.handleResponse<{ success: true }>(response);
+  }
+
+  // ==================== Config API ====================
+
+  /**
+   * 获取配置
+   */
+  async getConfig(): Promise<ConfigData> {
+    const url = `${this.baseUrl}/api/config`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+
+    const result = await this.handleResponse<{ success: true; data: ConfigData }>(response);
+    return result.data;
+  }
+
+  /**
+   * 更新配置
+   */
+  async updateConfig(config: Partial<{
+    defaultModel: string;
+    temperature: number;
+    maxTokens: number;
+  }>): Promise<{ defaultModel: string; temperature: number; maxTokens: number }> {
+    const url = `${this.baseUrl}/api/config`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify(config),
+    });
+
+    const result = await this.handleResponse<{ success: true; data: any }>(response);
+    return result.data;
+  }
+
+  /**
+   * 获取模型列表
+   */
+  async getModels(): Promise<ModelInfo[]> {
+    const url = `${this.baseUrl}/api/config/models`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+
+    const result = await this.handleResponse<{ success: true; data: { models: ModelInfo[] } }>(response);
+    return result.data.models;
+  }
+
+  // ==================== Auth API ====================
+
+  /**
+   * 登录
+   */
+  async login(): Promise<{ authenticated: boolean; message: string }> {
+    const url = `${this.baseUrl}/api/auth/login`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: this.getHeaders(),
+    });
+
+    const result = await this.handleResponse<{ success: true; data: any }>(response);
+    return result.data;
+  }
+
+  /**
+   * 登出
+   */
+  async logout(): Promise<{ message: string }> {
+    const url = `${this.baseUrl}/api/auth/logout`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: this.getHeaders(),
+    });
+
+    const result = await this.handleResponse<{ success: true; data: any }>(response);
+    return result.data;
+  }
+
+  /**
+   * 获取认证状态
+   */
+  async getAuthStatus(): Promise<AuthStatus> {
+    const url = `${this.baseUrl}/api/auth/status`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+
+    const result = await this.handleResponse<{ success: true; data: AuthStatus }>(response);
+    return result.data;
+  }
+
+  // ==================== Health API ====================
+
+  /**
+   * 健康检查
+   */
+  async getHealthStatus(): Promise<HealthStatus> {
+    const url = `${this.baseUrl}/health`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+
+    return this.handleResponse<HealthStatus>(response);
+  }
+
+  /**
+   * OpenClaw 连接状态
+   */
+  async getOpenClawHealth(): Promise<{
+    status: string;
+    gatewayUrl: string;
+    connected: boolean;
+    sessionsCount: number;
+  }> {
+    const url = `${this.baseUrl}/health/openclaw`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+
+    return this.handleResponse<any>(response);
+  }
+
+  /**
+   * 更新认证令牌
+   */
+  updateToken(token: string): void {
+    this.token = token;
+  }
+
+  /**
+   * 更新基础 URL
+   */
+  updateBaseUrl(baseUrl: string): void {
+    this.baseUrl = baseUrl;
+  }
+}
+
+// ==================== Singleton ====================
+
+let apiClientInstance: ApiClient | null = null;
+
+export function getApiClient(): ApiClient {
+  if (!apiClientInstance) {
+    // 从 localStorage 或环境变量获取配置
+    const storedBaseUrl = localStorage.getItem('settings-storage');
+    const apiBaseUrl = storedBaseUrl
+      ? JSON.parse(storedBaseUrl).state?.apiBaseUrl || 'http://localhost:3001'
+      : 'http://localhost:3001';
+
+    apiClientInstance = new ApiClient(apiBaseUrl);
+  }
+  return apiClientInstance;
+}
+
+export function resetApiClient(): void {
+  apiClientInstance = null;
+}
+
+export function createApiClient(baseUrl: string, token: string = ''): ApiClient {
+  return new ApiClient(baseUrl, token);
+}

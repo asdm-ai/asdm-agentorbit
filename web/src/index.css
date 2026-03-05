@@ -18,24 +18,31 @@ body {
 }
 
 #root {
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
 }
 
 .app {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
 }
 
 .header {
   padding: 1rem;
   border-bottom: 1px solid #e5e7eb;
   background-color: #ffffff;
+  flex-shrink: 0;
+  height: 64px;
+  display: flex;
+  align-items: center;
 }
 
 .app-body {
   display: flex;
   flex: 1;
+  overflow: hidden;
 }
 
 .sidebar {
@@ -43,17 +50,22 @@ body {
   border-right: 1px solid #e5e7eb;
   background-color: #f9fafb;
   padding: 1rem;
+  flex-shrink: 0;
+  overflow-y: auto;
 }
 
 .app-main {
   flex: 1;
-  padding: 1rem;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .chat-page {
   height: 100%;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .chat-container {
@@ -63,6 +75,7 @@ body {
   border: 1px solid #e5e7eb;
   border-radius: 8px;
   background-color: #ffffff;
+  overflow: hidden;
 }
 
 /* 设置页面样式 */

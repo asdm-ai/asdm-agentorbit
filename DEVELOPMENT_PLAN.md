@@ -909,9 +909,12 @@ volumes:
   - `GET /health/openclaw` - OpenClaw 连接状态
 - ✅ 服务层集成（Agent Runner 单例、OpenClaw HTTP 客户端）
 - ✅ 统一错误处理和类型安全
-- ⚠️ 前端使用模拟数据（simulateStreamResponse，待调用后端 API）
+- ✅ 前端 API Client 集成（替换所有模拟数据）
+- ✅ 前后端联调完成（流式消息收发测试通过）
+- ✅ OpenClaw Gateway 配置优化（启用 OpenAI 兼容 API）
+- ✅ 页面布局优化（修复滚动条问题）
 
-**下一步重点：** 实现前端 API 调用，替换模拟数据，完成前后端联调
+**下一步重点：** 功能完善、性能优化、测试覆盖
 
 ---
 
@@ -958,15 +961,15 @@ volumes:
   - `agent-runner.test.ts` - Agent Runner 测试
   - `testUtils.ts` - 测试工具和 mock
 
-### Phase 3: 核心功能开发（第 5-7 周） - 进度: 90%
+### Phase 3: 核心功能开发（第 5-7 周） - 进度: 100%
 
 - [x] 实现对话界面 UI 组件（完整实现，包括 MessageItem、MessageList、MessageInput、ChatContainer）
 - [x] 实现消息流式渲染（前端完整实现，支持打字动画效果）
 - [x] 实现会话管理功能（前端 Zustand store 完整实现）
 - [x] 实现配置管理页面（完整实现，包括 API/UI/模型/功能配置）
 - [x] 实现后端 API 路由（完整实现 Chat、Config、Auth、Health 四个路由）
-- [ ] 实现前端 API 调用（当前使用模拟数据，待调用后端接口）
-- [ ] 前后端联调测试
+- [x] 实现前端 API 调用（完整实现 API Client，支持所有后端接口）
+- [x] 前后端联调测试（成功完成流式消息收发测试）
 
 **已完成：**
 - ✅ 前端状态管理（chatStore、settingsStore）
@@ -981,15 +984,21 @@ volumes:
   - Health 路由（health.ts，60行）- 健康检查
 - ✅ 服务层集成（services/index.ts，105行，Agent Runner 单例）
 - ✅ 主应用集成（index.ts，完整路由注册和错误处理）
+- ✅ 前端 API Client（apiClient.ts，411行，支持 14 个 API 端点）
+- ✅ OpenClaw Gateway 集成：
+  - 启用 OpenAI 兼容 API（gateway.http.endpoints.chatCompletions.enabled）
+  - 配置认证令牌（OPENCLAW_GATEWAY_TOKEN）
+  - 验证流式消息收发（SSE 流式响应正常工作）
+- ✅ CORS 配置优化（修复跨域请求问题）
+- ✅ 页面布局优化（修复滚动条问题，实现固定视口高度）
 
-**待完成：** 前端 API 客户端集成、前后端联调
-
-### Phase 4: 功能完善（第 8-9 周） - 进度: 15%
+### Phase 4: 功能完善（第 8-9 周） - 进度: 20%
 
 - [ ] 添加工具调用展示（后端已完成，前端未实现）
 - [ ] 添加附件上传支持
 - [ ] 实现多模型切换（后端有模型列表 API，前端未实现）
 - [ ] 添加主题定制功能（仅有类型定义）
+- [x] 页面布局优化（实现固定视口高度，消息区域独立滚动）
 - [ ] 性能优化
 
 ### Phase 5: 测试与部署（第 10 周） - 进度: 0%

@@ -26,7 +26,7 @@ export const MessageList: React.FC<MessageListProps> = ({ messages }) => {
         style={{
           flex: 1,
           padding: '1rem',
-          overflow: 'auto',
+          overflowY: 'auto',
           backgroundColor: '#f9fafb',
           display: 'flex',
           alignItems: 'center',
@@ -66,7 +66,7 @@ export const MessageList: React.FC<MessageListProps> = ({ messages }) => {
       style={{
         flex: 1,
         padding: '1rem',
-        overflow: 'auto',
+        overflowY: 'auto',
         backgroundColor: '#f9fafb',
       }}
     >

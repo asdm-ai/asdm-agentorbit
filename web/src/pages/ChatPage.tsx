@@ -39,7 +39,9 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
     <div
       className="chat-page"
       style={{
-        height: '100vh',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
         padding: '1rem',
         backgroundColor: '#f3f4f6',
       }}

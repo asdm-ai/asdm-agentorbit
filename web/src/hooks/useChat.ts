@@ -1,14 +1,28 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useRef } from 'react';
 import { useChatStore } from '../stores/chatStore';
+import { useSettingsStore } from '../stores/settingsStore';
+import { getApiClient } from '../services/apiClient';
 import type { SendMessageOptions } from '../types/chat';
 
 /**
  * Chat Hook - 处理消息发送和流式响应
  */
 export const useChat = () => {
-  const { addMessage, updateMessage, setLoading, setStreaming, setError, currentSession } = useChatStore();
+  const {
+    addMessage,
+    updateMessage,
+    setLoading,
+    setStreaming,
+    setError,
+    currentSession,
+    updateCurrentSessionId,
+  } = useChatStore();
+  const { apiBaseUrl, gatewayToken, defaultModel, temperature, maxTokens, enableStreaming } =
+    useSettingsStore();
+
   const [isLoading, setIsLoading] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   /**
    * 发送消息
@@ -23,6 +37,11 @@ export const useChat = () => {
         setLoading(true);
         setStreaming(true);
         setError(null);
+
+        // 获取或更新 API 客户端
+        const apiClient = getApiClient();
+        apiClient.updateBaseUrl(apiBaseUrl);
+        apiClient.updateToken(gatewayToken);
 
         // 创建用户消息
         const userMessage = {
@@ -44,34 +63,117 @@ export const useChat = () => {
         };
         addMessage(assistantMessage);
 
-        // 模拟 API 调用和流式响应
-        // TODO: 实际项目应该调用后端 API
         let currentContent = '';
-        await simulateStreamResponse({
-          onToken: (token) => {
-            currentContent += token;
-            updateMessage(assistantMessageId, {
-              content: currentContent,
-            });
-            onToken?.(token);
-          },
-          onComplete: () => {
-            updateMessage(assistantMessageId, { isStreaming: false });
-            setIsStreaming(false);
-            setStreaming(false);
-            onComplete?.();
-          },
-          onError: (error) => {
-            updateMessage(assistantMessageId, {
-              content: error.message,
-              isStreaming: false,
-              error: true,
-            });
-            setIsStreaming(false);
-            setStreaming(false);
-            onError?.(error);
-          },
-        });
+
+        // 准备请求参数
+        const request = {
+          message: content,
+          sessionId: currentSession?.id,
+          model: defaultModel || undefined,
+          temperature: temperature || undefined,
+          maxTokens: maxTokens || undefined,
+        };
+
+        // 如果启用流式响应，使用流式 API
+        if (enableStreaming) {
+          abortControllerRef.current = new AbortController();
+
+          try {
+            for await (const event of apiClient.streamMessage(request)) {
+              // 检查是否中止
+              if (abortControllerRef.current?.signal.aborted) {
+                break;
+              }
+
+              switch (event.type) {
+                case 'start':
+                  // 开始事件
+                  if (event.sessionId) {
+                    updateCurrentSessionId(event.sessionId);
+                  }
+                  break;
+
+                case 'token':
+                  // Token 事件
+                  if (event.content) {
+                    currentContent += event.content;
+                    updateMessage(assistantMessageId, {
+                      content: currentContent,
+                    });
+                    onToken?.(event.content);
+                  }
+                  break;
+
+                case 'tool_call':
+                  // 工具调用事件
+                  if (event.toolCall) {
+                    console.log('Tool Call:', event.toolCall);
+                  }
+                  break;
+
+                case 'tool_result':
+                  // 工具结果事件
+                  if (event.result) {
+                    console.log('Tool Result:', event.result);
+                  }
+                  break;
+
+                case 'complete':
+                  // 完成事件
+                  updateMessage(assistantMessageId, { isStreaming: false });
+                  setIsStreaming(false);
+                  setStreaming(false);
+                  onComplete?.();
+                  break;
+
+                case 'error':
+                  // 错误事件
+                  updateMessage(assistantMessageId, {
+                    content: event.error || 'Unknown error',
+                    isStreaming: false,
+                    error: true,
+                  });
+                  setIsStreaming(false);
+                  setStreaming(false);
+                  onError?.(new Error(event.error || 'Unknown error'));
+                  break;
+
+                case 'end':
+                  // 结束事件
+                  updateMessage(assistantMessageId, { isStreaming: false });
+                  setIsStreaming(false);
+                  setStreaming(false);
+                  break;
+              }
+            }
+          } catch (error) {
+            const err = error as Error;
+            if (err.name !== 'AbortError') {
+              updateMessage(assistantMessageId, {
+                content: err.message,
+                isStreaming: false,
+                error: true,
+              });
+              setIsStreaming(false);
+              setStreaming(false);
+              onError?.(err);
+            }
+          } finally {
+            abortControllerRef.current = null;
+          }
+        } else {
+          // 非流式响应
+          const response = await apiClient.sendMessage(request);
+          currentContent = response.response;
+          updateMessage(assistantMessageId, {
+            content: currentContent,
+            isStreaming: false,
+          });
+          updateCurrentSessionId(response.sessionId);
+          setIsStreaming(false);
+          setStreaming(false);
+          onComplete?.();
+        }
       } catch (error) {
         const err = error as Error;
         setError(err.message);
@@ -81,13 +183,31 @@ export const useChat = () => {
         setLoading(false);
       }
     },
-    [addMessage, updateMessage, setLoading, setStreaming, setError]
+    [
+      addMessage,
+      updateMessage,
+      setLoading,
+      setStreaming,
+      setError,
+      currentSession,
+      updateCurrentSessionId,
+      apiBaseUrl,
+      gatewayToken,
+      defaultModel,
+      temperature,
+      maxTokens,
+      enableStreaming,
+    ]
   );
 
   /**
    * 停止生成
    */
   const stopGeneration = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
     setIsStreaming(false);
     setStreaming(false);
     setLoading(false);
@@ -103,41 +223,3 @@ export const useChat = () => {
   };
 };
 
-/**
- * 模拟流式响应 (仅用于开发测试)
- * TODO: 替换为实际的 API 调用
- */
-interface StreamResponseOptions {
-  onToken: (token: string) => void;
-  onComplete: () => void;
-  onError: (error: Error) => void;
-}
-
-async function simulateStreamResponse(options: StreamResponseOptions) {
-  const { onToken, onComplete, onError } = options;
-
-  // 模拟的响应内容
-  const responses = [
-    '您好！我是 OpenClaw AI 助手。',
-    '很高兴为您服务。',
-    '请问有什么我可以帮助您的吗？',
-  ];
-
-  try {
-    // 模拟网络延迟
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    // 逐字输出
-    const fullResponse = responses[Math.floor(Math.random() * responses.length)];
-    const tokens = fullResponse.split('');
-
-    for (const token of tokens) {
-      await new Promise((resolve) => setTimeout(resolve, 30 + Math.random() * 50));
-      onToken(token);
-    }
-
-    onComplete();
-  } catch (error) {
-    onError(error as Error);
-  }
-}

@@ -32,6 +32,7 @@ export const MessageInput: React.FC<MessageInputProps> = ({ onSend, disabled = f
     <div
       className="message-input"
       style={{
+        flexShrink: 0,
         padding: '1rem',
         borderTop: '1px solid #e5e7eb',
         backgroundColor: '#ffffff',

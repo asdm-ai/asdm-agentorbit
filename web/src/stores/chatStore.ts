@@ -27,6 +27,7 @@ export interface ChatState {
   createSession: () => void;
   selectSession: (sessionId: string) => void;
   deleteSession: (sessionId: string) => void;
+  updateCurrentSessionId: (sessionId: string) => void;
 
   addMessage: (message: Message) => void;
   updateMessage: (messageId: string, updates: Partial<Message>) => void;
@@ -87,6 +88,32 @@ export const useChatStore = create<ChatState>()(
             sessions,
             currentSessionId: wasCurrent ? sessions[0]?.id || null : state.currentSessionId,
             currentSession: wasCurrent ? sessions[0] || null : state.currentSession,
+          };
+        });
+      },
+
+      // 更新当前会话 ID
+      updateCurrentSessionId: (sessionId) => {
+        set((state) => {
+          const existingSession = state.sessions.find((s) => s.id === sessionId);
+          if (existingSession) {
+            return {
+              currentSessionId: sessionId,
+              currentSession: existingSession,
+            };
+          }
+          // 如果会话不存在，创建新会话
+          const newSession: ChatSession = {
+            id: sessionId,
+            title: '对话',
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+            messages: [],
+          };
+          return {
+            currentSessionId: sessionId,
+            currentSession: newSession,
+            sessions: [newSession, ...state.sessions],
           };
         });
       },
