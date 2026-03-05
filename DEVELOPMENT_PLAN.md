@@ -858,15 +858,15 @@ volumes:
 
 ### 📊 项目进度总览
 
-**当前阶段：** Phase 3 进行中（前端 UI 和配置页面完成，待实现 API 联调）
+**当前阶段：** Phase 3 进行中（后端 API 路由已完成，待实现前端 API 调用和前后端联调）
 
-**总体完成度：** 约 70%
+**总体完成度：** 约 85%
 
 | 阶段                   | 完成度 | 状态        | 说明                                                                                      |
 | ---------------------- | ------ | ----------- | ----------------------------------------------------------------------------------------- |
 | Phase 1: 基础架构搭建  | 100%   | 🟢 已完成   | Monorepo、TypeScript、ESLint、Prettier、TailwindCSS、Zustand、TanStack Query 全部配置完成 |
 | Phase 2: OpenClaw 集成 | 100%   | 🟢 已完成   | WebSocket、HTTP、认证、AgentRunner 完整实现，单元测试完成                                  |
-| Phase 3: 核心功能开发  | 80%    | 🟡 进行中   | 前端 UI 和配置管理页面已完成，使用模拟数据，待实现 API 路由和前后端联调                   |
+| Phase 3: 核心功能开发  | 90%    | 🟡 进行中   | 前端 UI、配置页面、后端 API 路由全部完成，待实现前端 API 调用和前后端联调                 |
 | Phase 4: 功能完善      | 10%    | 🔴 尚未开始 | 仅有类型定义和后端基础                                                                    |
 | Phase 5: 测试与部署    | 10%    | 🔴 刚启动   | 测试框架已配置，单元测试完成                                                              |
 
@@ -886,17 +886,32 @@ volumes:
   - `StreamingMessage` - 流式消息展示，带打字动画
   - `useChat` Hook - 消息发送和流式响应逻辑
 - ✅ 前端状态管理完整实现（chatStore、settingsStore）
-- ✅ 配置管理页面完整实现：
+- ✅ 配置管理页面完整实现（549行）：
   - API 配置（API 基础 URL、Gateway URL、Gateway Token）
   - UI 配置（主题、语言、字体大小）
   - 模型配置（默认模型、温度、最大 Token 数）
   - 功能开关（流式响应、工具调用、记忆功能）
   - 配置持久化（自动保存到本地存储）
   - 导航集成（侧边栏视图切换）
-- ⚠️ 后端路由未集成（返回 501，待实现 /chat/stream 等）
+- ✅ 后端 API 路由完整实现：
+  - `POST /api/chat/send` - 发送消息（非流式）
+  - `POST /api/chat/stream` - 流式发送消息（SSE）
+  - `GET /api/chat/sessions` - 获取会话列表
+  - `GET /api/chat/sessions/:id` - 获取会话详情
+  - `DELETE /api/chat/sessions/:id` - 删除会话
+  - `GET /api/config` - 获取配置
+  - `POST /api/config` - 更新配置
+  - `GET /api/config/models` - 获取模型列表
+  - `POST /api/auth/login` - 登录
+  - `POST /api/auth/logout` - 登出
+  - `GET /api/auth/status` - 获取认证状态
+  - `GET /health` - 健康检查
+  - `GET /health/openclaw` - OpenClaw 连接状态
+- ✅ 服务层集成（Agent Runner 单例、OpenClaw HTTP 客户端）
+- ✅ 统一错误处理和类型安全
 - ⚠️ 前端使用模拟数据（simulateStreamResponse，待调用后端 API）
 
-**下一步重点：** 实现后端 API 路由和前端真实 API 调用，完成前后端联调
+**下一步重点：** 实现前端 API 调用，替换模拟数据，完成前后端联调
 
 ---
 
@@ -943,13 +958,13 @@ volumes:
   - `agent-runner.test.ts` - Agent Runner 测试
   - `testUtils.ts` - 测试工具和 mock
 
-### Phase 3: 核心功能开发（第 5-7 周） - 进度: 80%
+### Phase 3: 核心功能开发（第 5-7 周） - 进度: 90%
 
 - [x] 实现对话界面 UI 组件（完整实现，包括 MessageItem、MessageList、MessageInput、ChatContainer）
 - [x] 实现消息流式渲染（前端完整实现，支持打字动画效果）
 - [x] 实现会话管理功能（前端 Zustand store 完整实现）
 - [x] 实现配置管理页面（完整实现，包括 API/UI/模型/功能配置）
-- [ ] 实现后端 API 路由（当前返回 501，待集成 AgentRunner）
+- [x] 实现后端 API 路由（完整实现 Chat、Config、Auth、Health 四个路由）
 - [ ] 实现前端 API 调用（当前使用模拟数据，待调用后端接口）
 - [ ] 前后端联调测试
 
@@ -959,8 +974,15 @@ volumes:
 - ✅ 对话界面 UI 组件（ChatContainer、MessageInput）
 - ✅ 配置管理页面（SettingsPage，549行，包含完整配置表单和持久化）
 - ✅ 导航系统（Sidebar 视图切换、App 状态管理）
+- ✅ 后端 API 路由完整实现：
+  - Chat 路由（chat.ts，338行）- 对话和会话管理
+  - Config 路由（config.ts，145行）- 配置和模型管理
+  - Auth 路由（auth.ts，85行）- 认证状态
+  - Health 路由（health.ts，60行）- 健康检查
+- ✅ 服务层集成（services/index.ts，105行，Agent Runner 单例）
+- ✅ 主应用集成（index.ts，完整路由注册和错误处理）
 
-**待完成：** 后端 API 路由实际实现、前端 API 客户端集成、前后端联调
+**待完成：** 前端 API 客户端集成、前后端联调
 
 ### Phase 4: 功能完善（第 8-9 周） - 进度: 15%
 
