@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { ChatContainer } from '../components/chat/ChatContainer';
 import { MessageList } from '../components/chat/MessageList';
 import { MessageInput } from '../components/chat/MessageInput';
+import { ConnectionModeToggle } from '../components/settings/ConnectionModeToggle';
 import { useChat } from '../hooks/useChat';
 import { useChatStore } from '../stores/chatStore';
 
@@ -46,6 +47,10 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
         backgroundColor: '#f3f4f6',
       }}
     >
+      <div className="flex items-center justify-between mb-4">
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">聊天</h1>
+        <ConnectionModeToggle />
+      </div>
       <ChatContainer>
         <MessageList messages={currentSession?.messages || []} />
         <MessageInput

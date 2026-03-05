@@ -1,0 +1,330 @@
+/**
+ * Chat Service
+ *
+ * 统一的聊天服务接口,支持 HTTP 和 WebSocket 两种模式
+ */
+
+import type {
+  SendMessageRequest,
+  SendResponse,
+  StreamEventData,
+} from './apiClient';
+import type { WebSocketMessage } from './wsClient';
+import { ApiClient } from './apiClient';
+import { WSClient } from './wsClient';
+
+export type ConnectionMode = 'http' | 'ws';
+
+export interface ChatServiceOptions {
+  mode: ConnectionMode;
+  httpBaseUrl: string;
+  wsBaseUrl: string;
+  token?: string;
+}
+
+export interface StreamCallback {
+  onToken?: (token: string) => void;
+  onComplete?: (data: any) => void;
+  onError?: (error: Error) => void;
+}
+
+/**
+ * 聊天服务类
+ */
+export class ChatService {
+  private mode: ConnectionMode;
+  private httpClient: ApiClient;
+  private wsClient: WSClient | null = null;
+  private currentStream: {
+    onToken?: (token: string) => void;
+    onComplete?: (data: any) => void;
+    onError?: (error: Error) => void;
+  } | null = null;
+
+  constructor(options: ChatServiceOptions) {
+    this.mode = options.mode;
+    this.httpClient = new ApiClient(options.httpBaseUrl, options.token);
+
+    if (options.mode === 'ws') {
+      this.wsClient = new WSClient(options.wsBaseUrl);
+      this.setupWSMessageHandlers();
+    }
+  }
+
+  /**
+   * 设置 WebSocket 消息处理器
+   */
+  private setupWSMessageHandlers(): void {
+    if (!this.wsClient) return;
+
+    this.wsClient.onMessage((message: WebSocketMessage) => {
+      // 根据消息类型处理
+      switch (message.type) {
+        case 'token':
+          // 通知当前活跃的流式响应
+          if (this.currentStream?.onToken && message.content) {
+            this.currentStream.onToken(message.content);
+          }
+          break;
+
+        case 'complete':
+          if (this.currentStream?.onComplete && message.data) {
+            this.currentStream.onComplete(message.data);
+          }
+          this.currentStream = null;
+          break;
+
+        case 'error':
+          const error = new Error(message.error || 'WebSocket error');
+          if (this.currentStream?.onError) {
+            this.currentStream.onError(error);
+          }
+          this.currentStream = null;
+          break;
+
+        case 'end':
+          this.currentStream = null;
+          break;
+      }
+    });
+
+    this.wsClient.onError((error) => {
+      console.error('[ChatService] WebSocket error:', error);
+    });
+
+    this.wsClient.onDisconnect(() => {
+      console.log('[ChatService] WebSocket disconnected');
+      this.currentStream = null;
+    });
+  }
+
+  /**
+   * 切换连接模式
+   */
+  switchMode(mode: ConnectionMode, wsBaseUrl?: string): void {
+    if (mode === this.mode) return;
+
+    // 断开旧的连接
+    if (this.wsClient && this.mode === 'ws') {
+      this.wsClient.disconnect();
+      this.wsClient = null;
+    }
+
+    // 设置新模式
+    this.mode = mode;
+
+    // 如果切换到 WebSocket 模式
+    if (mode === 'ws' && wsBaseUrl) {
+      this.wsClient = new WSClient(wsBaseUrl);
+      this.setupWSMessageHandlers();
+      this.wsClient.connect();
+    }
+  }
+
+  /**
+   * 获取当前模式
+   */
+  getMode(): ConnectionMode {
+    return this.mode;
+  }
+
+  /**
+   * 获取 WebSocket 连接状态
+   */
+  getWSConnectionState(): string {
+    return this.wsClient?.readyState || 'NOT_INITIALIZED';
+  }
+
+  /**
+   * 连接 WebSocket
+   */
+  connectWS(): void {
+    if (this.mode === 'ws' && this.wsClient) {
+      this.wsClient.connect();
+    }
+  }
+
+  /**
+   * 断开 WebSocket
+   */
+  disconnectWS(): void {
+    if (this.wsClient) {
+      this.wsClient.disconnect();
+    }
+  }
+
+  /**
+   * 发送消息（非流式）
+   */
+  async sendMessage(request: SendMessageRequest): Promise<SendResponse['data']> {
+    if (this.mode === 'ws') {
+      throw new Error('WebSocket mode only supports streaming. Use streamMessage() instead.');
+    }
+
+    return this.httpClient.sendMessage(request);
+  }
+
+  /**
+   * 流式发送消息（HTTP SSE）
+   */
+  async *streamMessageHTTP(request: SendMessageRequest): AsyncGenerator<StreamEventData, void, unknown> {
+    if (this.mode === 'ws') {
+      throw new Error('Use streamMessage() for WebSocket mode.');
+    }
+
+    yield* this.httpClient.streamMessage(request);
+  }
+
+  /**
+   * 流式发送消息（WebSocket）- 回调版本
+   */
+  private streamMessageWithCallback(request: SendMessageRequest, callbacks: StreamCallback): void {
+    if (this.mode !== 'ws' || !this.wsClient) {
+      throw new Error('WebSocket is not initialized');
+    }
+
+    // 设置当前流处理器
+    this.currentStream = callbacks;
+
+    // 发送消息
+    try {
+      this.wsClient.send(request);
+    } catch (error) {
+      this.currentStream = null;
+      throw error;
+    }
+
+    // 设置超时清理（5分钟后自动清理）
+    setTimeout(() => {
+      if (this.currentStream === callbacks) {
+        this.currentStream = null;
+      }
+    }, 5 * 60 * 1000);
+  }
+
+  /**
+   * 统一的流式消息接口
+   */
+  async *streamMessage(request: SendMessageRequest): AsyncGenerator<StreamEventData, void, unknown> {
+    if (this.mode === 'ws') {
+      // WebSocket 模式:转换为 AsyncGenerator
+      const events: StreamEventData[] = [];
+      let resolver: ((value: void) => void) | null = null;
+      let isComplete = false;
+
+      const callbacks: StreamCallback = {
+        onToken: (token) => {
+          events.push({ type: 'token', content: token });
+          if (resolver) {
+            const r = resolver;
+            resolver = null;
+            r();
+          }
+        },
+        onComplete: (data) => {
+          events.push({ type: 'complete', data });
+          events.push({ type: 'end' });
+          isComplete = true;
+          if (resolver) {
+            const r = resolver;
+            resolver = null;
+            r();
+          }
+        },
+        onError: (error) => {
+          events.push({ type: 'error', error: error.message });
+          isComplete = true;
+          if (resolver) {
+            const r = resolver;
+            resolver = null;
+            r();
+          }
+        },
+      };
+
+      this.streamMessageWithCallback(request, callbacks);
+
+      // 发送开始事件
+      yield { type: 'start', sessionId: request.sessionId };
+
+      // 生成事件
+      while (!isComplete || events.length > 0) {
+        if (events.length > 0) {
+          yield events.shift()!;
+        } else if (!isComplete) {
+          await new Promise<void>((resolve) => {
+            resolver = resolve;
+          });
+        } else {
+          break;
+        }
+      }
+    } else {
+      // HTTP SSE 模式
+      yield* this.streamMessageHTTP(request);
+    }
+  }
+
+  /**
+   * 更新认证令牌
+   */
+  updateToken(token: string): void {
+    this.httpClient.updateToken(token);
+  }
+
+  /**
+   * 更新基础 URL
+   */
+  updateBaseUrl(baseUrl: string): void {
+    this.httpClient.updateBaseUrl(baseUrl);
+  }
+
+  /**
+   * 获取会话列表
+   */
+  async getSessions(): Promise<any[]> {
+    if (this.mode === 'ws') {
+      throw new Error('Sessions API is only available in HTTP mode');
+    }
+    return this.httpClient.getSessions();
+  }
+
+  /**
+   * 获取会话详情
+   */
+  async getSession(sessionId: string): Promise<any> {
+    if (this.mode === 'ws') {
+      throw new Error('Session API is only available in HTTP mode');
+    }
+    return this.httpClient.getSession(sessionId);
+  }
+
+  /**
+   * 删除会话
+   */
+  async deleteSession(sessionId: string): Promise<void> {
+    if (this.mode === 'ws') {
+      throw new Error('Session API is only available in HTTP mode');
+    }
+    return this.httpClient.deleteSession(sessionId);
+  }
+}
+
+let chatServiceInstance: ChatService | null = null;
+
+export function getChatService(): ChatService {
+  if (!chatServiceInstance) {
+    chatServiceInstance = new ChatService({
+      mode: 'http',
+      httpBaseUrl: 'http://localhost:3001',
+      wsBaseUrl: 'ws://localhost:3001',
+    });
+  }
+  return chatServiceInstance;
+}
+
+export function resetChatService(): void {
+  chatServiceInstance = null;
+}
+
+export default ChatService;

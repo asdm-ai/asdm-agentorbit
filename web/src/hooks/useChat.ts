@@ -1,7 +1,7 @@
-import { useCallback, useState, useRef } from 'react';
+import { useCallback, useState, useRef, useEffect } from 'react';
 import { useChatStore } from '../stores/chatStore';
 import { useSettingsStore } from '../stores/settingsStore';
-import { getApiClient } from '../services/apiClient';
+import { getChatService } from '../services/chatService';
 import type { SendMessageOptions } from '../types/chat';
 
 /**
@@ -17,12 +17,34 @@ export const useChat = () => {
     currentSession,
     updateCurrentSessionId,
   } = useChatStore();
-  const { apiBaseUrl, gatewayToken, defaultModel, temperature, maxTokens, enableStreaming } =
+  const { apiBaseUrl, gatewayToken, connectionMode, defaultModel, temperature, maxTokens, enableStreaming } =
     useSettingsStore();
 
   const [isLoading, setIsLoading] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  // 初始化 Chat Service
+  useEffect(() => {
+    const chatService = getChatService();
+
+    // 如果是 WebSocket 模式,更新配置并连接
+    if (connectionMode === 'ws') {
+      const wsUrl = apiBaseUrl.replace('http://', 'ws://').replace('https://', 'wss://') + '/ws';
+      chatService.switchMode('ws', wsUrl);
+      chatService.connectWS();
+    } else {
+      chatService.switchMode('http');
+      chatService.disconnectWS();
+    }
+
+    return () => {
+      // 清理时断开 WebSocket 连接
+      if (connectionMode === 'ws') {
+        chatService.disconnectWS();
+      }
+    };
+  }, [connectionMode, apiBaseUrl]);
 
   /**
    * 发送消息
@@ -38,10 +60,10 @@ export const useChat = () => {
         setStreaming(true);
         setError(null);
 
-        // 获取或更新 API 客户端
-        const apiClient = getApiClient();
-        apiClient.updateBaseUrl(apiBaseUrl);
-        apiClient.updateToken(gatewayToken);
+        // 获取 Chat Service
+        const chatService = getChatService();
+        chatService.updateBaseUrl(apiBaseUrl);
+        chatService.updateToken(gatewayToken);
 
         // 创建用户消息
         const userMessage = {
@@ -79,7 +101,7 @@ export const useChat = () => {
           abortControllerRef.current = new AbortController();
 
           try {
-            for await (const event of apiClient.streamMessage(request)) {
+            for await (const event of chatService.streamMessage(request)) {
               // 检查是否中止
               if (abortControllerRef.current?.signal.aborted) {
                 break;
@@ -163,7 +185,7 @@ export const useChat = () => {
           }
         } else {
           // 非流式响应
-          const response = await apiClient.sendMessage(request);
+          const response = await chatService.sendMessage(request);
           currentContent = response.response;
           updateMessage(assistantMessageId, {
             content: currentContent,

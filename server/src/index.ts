@@ -2,17 +2,22 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import { createServer } from 'http';
 import dotenv from 'dotenv';
 
 import healthRouter from './routes/health.js';
 import authRouter from './routes/auth.js';
 import chatRouter from './routes/chat.js';
 import configRouter from './routes/config.js';
+import { initializeWebSocket, getConnectionStats, closeAllConnections } from './routes/chatWs.js';
 
 dotenv.config();
 
 const app: express.Application = express();
 const PORT = process.env.PORT || 3001;
+
+// 创建 HTTP 服务器（用于 WebSocket）
+const httpServer = createServer(app);
 
 // ==================== Middleware ====================
 
@@ -49,6 +54,12 @@ app.use('/api/chat', chatRouter);
 // Config routes
 app.use('/api/config', configRouter);
 
+// WebSocket 状态路由
+app.get('/api/ws/stats', (_req, res) => {
+  const stats = getConnectionStats();
+  res.json({ success: true, data: stats });
+});
+
 // 404 handler
 app.use((_req, res) => {
   res.status(404).json({
@@ -70,24 +81,30 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
 
 // ==================== Start Server ====================
 
-const server = app.listen(PORT, () => {
+// 初始化 WebSocket 服务器
+initializeWebSocket(httpServer);
+
+const server = httpServer.listen(PORT, () => {
   console.log(`ASDM OpenClaw Channel Server running on port ${PORT}`);
   console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`Gateway URL: ${process.env.OPENCLAW_GATEWAY_URL || 'http://localhost:18789'}`);
+  console.log(`WebSocket: ws://localhost:${PORT}/ws`);
 });
 
 // Graceful shutdown
 process.on('SIGTERM', () => {
-  console.log('SIGTERM signal received: closing HTTP server');
+  console.log('SIGTERM signal received: closing servers');
+  closeAllConnections();
   server.close(() => {
-    console.log('HTTP server closed');
+    console.log('Servers closed');
   });
 });
 
 process.on('SIGINT', () => {
-  console.log('SIGINT signal received: closing HTTP server');
+  console.log('SIGINT signal received: closing servers');
+  closeAllConnections();
   server.close(() => {
-    console.log('HTTP server closed');
+    console.log('Servers closed');
   });
 });
 

@@ -7,6 +7,9 @@ export interface SettingsState {
   gatewayUrl: string;
   gatewayToken: string;
 
+  // 连接模式
+  connectionMode: 'http' | 'ws';
+
   // UI 配置
   theme: 'light' | 'dark' | 'auto';
   language: string;
@@ -26,6 +29,7 @@ export interface SettingsState {
   setApiBaseUrl: (url: string) => void;
   setGatewayUrl: (url: string) => void;
   setGatewayToken: (token: string) => void;
+  setConnectionMode: (mode: 'http' | 'ws') => void;
 
   setTheme: (theme: 'light' | 'dark' | 'auto') => void;
   setLanguage: (language: string) => void;
@@ -47,6 +51,9 @@ const initialState = {
   apiBaseUrl: 'http://localhost:3001',
   gatewayUrl: 'ws://localhost:18789',
   gatewayToken: '',
+
+  // 连接模式
+  connectionMode: 'http' as 'http' | 'ws',
 
   // UI 配置
   theme: 'light' as const,
@@ -74,6 +81,7 @@ export const useSettingsStore = create<SettingsState>()(
         setApiBaseUrl: (url) => set({ apiBaseUrl: url }),
         setGatewayUrl: (url) => set({ gatewayUrl: url }),
         setGatewayToken: (token) => set({ gatewayToken: token }),
+        setConnectionMode: (mode) => set({ connectionMode: mode }),
 
         // UI 配置 Actions
         setTheme: (theme) => set({ theme }),
@@ -98,6 +106,7 @@ export const useSettingsStore = create<SettingsState>()(
         partialize: (state) => ({
           apiBaseUrl: state.apiBaseUrl,
           gatewayUrl: state.gatewayUrl,
+          connectionMode: state.connectionMode,
           theme: state.theme,
           language: state.language,
           fontSize: state.fontSize,
