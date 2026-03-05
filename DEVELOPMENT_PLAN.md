@@ -858,26 +858,38 @@ volumes:
 
 ### 📊 项目进度总览
 
-**当前阶段：** Phase 2 后期，即将进入 Phase 3
+**当前阶段：** Phase 3 进行中（前端 UI 完成，待实现 API 联调）
 
-**总体完成度：** 约 55%
+**总体完成度：** 约 65%
 
 | 阶段                   | 完成度 | 状态        | 说明                                                                                      |
 | ---------------------- | ------ | ----------- | ----------------------------------------------------------------------------------------- |
 | Phase 1: 基础架构搭建  | 100%   | 🟢 已完成   | Monorepo、TypeScript、ESLint、Prettier、TailwindCSS、Zustand、TanStack Query 全部配置完成 |
-| Phase 2: OpenClaw 集成 | 90%    | 🟢 基本完成 | WebSocket、HTTP、认证、AgentRunner 实现完整，缺单元测试                                   |
-| Phase 3: 核心功能开发  | 30%    | 🔴 需要推进 | 后端服务完善，前端 UI 仅为骨架代码                                                        |
-| Phase 4: 功能完善      | 15%    | 🔴 尚未开始 | 仅有类型定义和后端基础                                                                    |
-| Phase 5: 测试与部署    | 0%     | 🔴 尚未开始 | 无测试框架                                                                                |
+| Phase 2: OpenClaw 集成 | 100%   | 🟢 已完成   | WebSocket、HTTP、认证、AgentRunner 完整实现，单元测试完成                                  |
+| Phase 3: 核心功能开发  | 75%    | 🟡 进行中   | 前端 UI 已完成，使用模拟数据，待实现 API 路由和前后端联调                               |
+| Phase 4: 功能完善      | 10%    | 🔴 尚未开始 | 仅有类型定义和后端基础                                                                    |
+| Phase 5: 测试与部署    | 10%    | 🔴 刚启动   | 测试框架已配置，单元测试完成                                                              |
 
 **关键成果：**
 
-- ✅ 后端 OpenClaw 客户端完整实现（WebSocket 342行 + HTTP 471行）
-- ✅ 认证系统完整实现（Token/Password/Trusted-Proxy，694行）
-- ✅ Agent Runner 完整实现（支持流式/工具调用/会话管理，1058行）
-- ⚠️ 前端仅为骨架代码，功能未实现
+- ✅ 后端 OpenClaw 客户端完整实现（WebSocket 343行 + HTTP 470行）
+- ✅ 认证系统完整实现（Token/Password/Trusted-Proxy，707行）
+- ✅ Agent Runner 完整实现（支持流式/工具调用/会话管理，1060行）
+- ✅ 单元测试框架配置完成（Jest + TypeScript）
+- ✅ 单元测试覆盖核心服务（5个测试文件）
+- ✅ Server 测试类型错误修复完成
+- ✅ 前端对话界面 UI 完整实现：
+  - `MessageItem` - 单条消息渲染，支持用户/助手样式
+  - `MessageList` - 消息列表，自动滚动到底部
+  - `MessageInput` - 输入框，支持回车发送和 Shift+Enter 换行
+  - `ChatContainer` - 对话容器，包含头部和操作按钮
+  - `StreamingMessage` - 流式消息展示，带打字动画
+  - `useChat` Hook - 消息发送和流式响应逻辑
+- ✅ 前端状态管理完整实现（chatStore、settingsStore）
+- ⚠️ 后端路由未集成（返回 501，待实现 /chat/stream 等）
+- ⚠️ 前端使用模拟数据（simulateStreamResponse，待调用后端 API）
 
-**下一步重点：** 推进 Phase 3 前端开发，实现对话界面和消息流式渲染
+**下一步重点：** 实现后端 API 路由和前端真实 API 调用，完成前后端联调
 
 ---
 
@@ -902,25 +914,44 @@ volumes:
 - ✅ TanStack Query 数据请求
 - ✅ 构建和启动脚本
 
-### Phase 2: OpenClaw 集成（第 3-4 周） - 进度: 90%
+### Phase 2: OpenClaw 集成（第 3-4 周） - 进度: 100% ✅
 
 - [x] 实现 OpenClaw WebSocket 客户端
 - [x] 实现 OpenClaw HTTP 客户端
 - [x] 实现认证和 Token 管理
 - [x] 实现 Agent Runner 流式处理
-- [ ] 编写单元测试
+- [x] 编写单元测试
 
-**说明：** 后端集成工作已完成（342行 WebSocket + 471行 HTTP + 694行 Auth + 1058行 Agent Runner），缺单元测试框架搭建
+**已完成：**
 
-### Phase 3: 核心功能开发（第 5-7 周） - 进度: 30%
+- ✅ WebSocket 客户端 (343 行)
+- ✅ HTTP 客户端 (470 行)
+- ✅ 认证系统 (707 行)
+- ✅ Agent Runner (1060 行)
+- ✅ Jest 测试框架配置
+- ✅ 单元测试文件:
+  - `openclaw-ws.test.ts` - WebSocket 客户端测试
+  - `openclaw-http.test.ts` - HTTP 客户端测试
+  - `auth.test.ts` - 认证服务测试
+  - `agent-runner.test.ts` - Agent Runner 测试
+  - `testUtils.ts` - 测试工具和 mock
 
-- [~] 实现对话界面 UI 组件（仅有骨架代码，功能未完善）
-- [~] 实现消息流式渲染（后端已完成，前端未实现）
-- [~] 实现会话管理功能（后端已完成，前端未实现）
+### Phase 3: 核心功能开发（第 5-7 周） - 进度: 75%
+
+- [x] 实现对话界面 UI 组件（完整实现，包括 MessageItem、MessageList、MessageInput、ChatContainer）
+- [x] 实现消息流式渲染（前端完整实现，支持打字动画效果）
+- [x] 实现会话管理功能（前端 Zustand store 完整实现）
 - [ ] 实现配置管理页面（仅有骨架代码）
+- [ ] 实现后端 API 路由（当前返回 501，待集成 AgentRunner）
+- [ ] 实现前端 API 调用（当前使用模拟数据，待调用后端接口）
 - [ ] 前后端联调测试
 
-**待完成：** 前端状态管理(Zustand)、消息渲染逻辑、API 路由实际实现
+**已完成：**
+- ✅ 前端状态管理
+- ✅ 消息渲染逻辑
+- ✅ 对话界面 UI 组件
+
+**待完成：** 后端 API 路由实际实现、前端 API 客户端集成、前后端联调
 
 ### Phase 4: 功能完善（第 8-9 周） - 进度: 15%
 

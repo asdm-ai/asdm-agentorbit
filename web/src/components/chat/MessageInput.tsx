@@ -1,38 +1,142 @@
-import React from 'react';
+import React, { useState, KeyboardEvent, FormEvent } from 'react';
 
 export interface MessageInputProps {
   onSend?: (message: string) => void;
   disabled?: boolean;
 }
 
-export const MessageInput: React.FC<MessageInputProps> = () => {
+export const MessageInput: React.FC<MessageInputProps> = ({ onSend, disabled = false }) => {
+  const [message, setMessage] = useState('');
+
+  const handleSend = () => {
+    const trimmed = message.trim();
+    if (!trimmed || disabled) return;
+
+    onSend?.(trimmed);
+    setMessage('');
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    handleSend();
+  };
+
   return (
-    <div className="message-input" style={{ padding: '1rem', borderTop: '1px solid #e5e7eb' }}>
-      <div style={{ display: 'flex', gap: '0.5rem' }}>
-        <input
-          type="text"
-          placeholder="输入消息..."
+    <div
+      className="message-input"
+      style={{
+        padding: '1rem',
+        borderTop: '1px solid #e5e7eb',
+        backgroundColor: '#ffffff',
+      }}
+    >
+      <form onSubmit={handleSubmit}>
+        <div
           style={{
-            flex: 1,
-            padding: '0.5rem',
-            border: '1px solid #d1d5db',
-            borderRadius: '4px',
-            outline: 'none',
-          }}
-        />
-        <button
-          style={{
-            padding: '0.5rem 1rem',
-            backgroundColor: '#3b82f6',
-            color: '#ffffff',
-            border: 'none',
-            borderRadius: '4px',
-            cursor: 'pointer',
+            display: 'flex',
+            gap: '0.75rem',
+            alignItems: 'flex-end',
+            maxWidth: '800px',
+            margin: '0 auto',
           }}
         >
-          发送
-        </button>
-      </div>
+          <div
+            style={{
+              flex: 1,
+              position: 'relative',
+            }}
+          >
+            <textarea
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="输入消息... (Enter 发送, Shift+Enter 换行)"
+              disabled={disabled}
+              style={{
+                width: '100%',
+                minHeight: '3rem',
+                maxHeight: '12rem',
+                padding: '0.75rem 1rem',
+                border: '1px solid #d1d5db',
+                borderRadius: '0.5rem',
+                outline: 'none',
+                resize: 'vertical',
+                fontSize: '0.875rem',
+                lineHeight: 1.5,
+                fontFamily: 'inherit',
+                backgroundColor: disabled ? '#f3f4f6' : '#ffffff',
+                cursor: disabled ? 'not-allowed' : 'text',
+                transition: 'border-color 0.2s',
+              }}
+              onFocus={(e) => {
+                e.target.style.borderColor = '#3b82f6';
+              }}
+              onBlur={(e) => {
+                e.target.style.borderColor = '#d1d5db';
+              }}
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={disabled || !message.trim()}
+            style={{
+              padding: '0.75rem 1.5rem',
+              backgroundColor: disabled || !message.trim() ? '#9ca3af' : '#3b82f6',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '0.5rem',
+              cursor: disabled || !message.trim() ? 'not-allowed' : 'pointer',
+              fontWeight: 500,
+              fontSize: '0.875rem',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              transition: 'background-color 0.2s',
+            }}
+          >
+            {disabled ? (
+              <>
+                <svg
+                  width={16}
+                  height={16}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  style={{ animation: 'spin 1s linear infinite' }}
+                >
+                  <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+                </svg>
+                发送中...
+              </>
+            ) : (
+              <>
+                <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                  <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
+                </svg>
+                发送
+              </>
+            )}
+          </button>
+        </div>
+      </form>
+      <style>{`
+        @keyframes spin {
+          from {
+            transform: rotate(0deg);
+          }
+          to {
+            transform: rotate(360deg);
+          }
+        }
+      `}</style>
     </div>
   );
 };
