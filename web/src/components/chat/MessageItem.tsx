@@ -1,6 +1,8 @@
 import React from 'react';
 import type { Message } from '../../types/chat';
 import { StreamingMessage } from './StreamingMessage';
+import { ToolCallDisplay } from './ToolCallDisplay';
+import { AttachmentDisplay } from './AttachmentDisplay';
 
 export interface MessageItemProps {
   message: Message;
@@ -14,6 +16,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
       className={`message-item ${isUser ? 'message-user' : 'message-assistant'}`}
       style={{
         display: 'flex',
+        flexDirection: 'column',
         marginBottom: '1rem',
         padding: '0.75rem 1rem',
         borderRadius: '0.75rem',
@@ -35,6 +38,14 @@ export const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
         <div className="message-content" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
           {message.content}
         </div>
+      )}
+      {/* 工具调用展示 */}
+      {!isUser && message.toolCalls && message.toolCalls.length > 0 && (
+        <ToolCallDisplay toolCalls={message.toolCalls} />
+      )}
+      {/* 附件展示 */}
+      {message.attachments && message.attachments.length > 0 && (
+        <AttachmentDisplay attachments={message.attachments} />
       )}
       {message.error && (
         <div

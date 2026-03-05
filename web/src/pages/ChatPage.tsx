@@ -3,8 +3,10 @@ import { ChatContainer } from '../components/chat/ChatContainer';
 import { MessageList } from '../components/chat/MessageList';
 import { MessageInput } from '../components/chat/MessageInput';
 import { ConnectionModeToggle } from '../components/settings/ConnectionModeToggle';
+import { ModelSwitcher } from '../components/chat/ModelSwitcher';
 import { useChat } from '../hooks/useChat';
 import { useChatStore } from '../stores/chatStore';
+import type { Attachment } from '../types/chat';
 
 export interface ChatPageProps {
   // TODO: 定义页面props
@@ -25,8 +27,8 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
     }
   }, [currentSessionId, createSession]);
 
-  const handleSendMessage = async (content: string) => {
-    await sendMessage(content, {
+  const handleSendMessage = async (content: string, attachments?: Attachment[]) => {
+    await sendMessage(content, attachments || [], {
       onComplete: () => {
         // 流式响应完成
       },
@@ -49,7 +51,10 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
     >
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">聊天</h1>
-        <ConnectionModeToggle />
+        <div className="flex items-center gap-2">
+          <ModelSwitcher />
+          <ConnectionModeToggle />
+        </div>
       </div>
       <ChatContainer>
         <MessageList messages={currentSession?.messages || []} />

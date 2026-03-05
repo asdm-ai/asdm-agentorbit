@@ -2,7 +2,7 @@ import { useCallback, useState, useRef, useEffect } from 'react';
 import { useChatStore } from '../stores/chatStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { getChatService } from '../services/chatService';
-import type { SendMessageOptions } from '../types/chat';
+import type { SendMessageOptions, ToolCall, Attachment } from '../types/chat';
 
 /**
  * Chat Hook - 处理消息发送和流式响应
@@ -50,7 +50,7 @@ export const useChat = () => {
    * 发送消息
    */
   const sendMessage = useCallback(
-    async (content: string, options: SendMessageOptions = {}) => {
+    async (content: string, attachments: Attachment[] = [], options: SendMessageOptions = {}) => {
       const { onToken, onComplete, onError } = options;
 
       try {
@@ -71,6 +71,7 @@ export const useChat = () => {
           role: 'user' as const,
           content,
           timestamp: new Date(),
+          attachments,
         };
         addMessage(userMessage);
 
@@ -82,10 +83,12 @@ export const useChat = () => {
           content: '',
           timestamp: new Date(),
           isStreaming: true,
+          toolCalls: [] as ToolCall[],
         };
         addMessage(assistantMessage);
 
         let currentContent = '';
+        const currentToolCalls: ToolCall[] = [];
 
         // 准备请求参数
         const request = {
@@ -93,6 +96,7 @@ export const useChat = () => {
           sessionId: currentSession?.id,
           model: defaultModel || undefined,
           temperature: temperature || undefined,
+          attachments,
           maxTokens: maxTokens || undefined,
         };
 
@@ -129,14 +133,34 @@ export const useChat = () => {
                 case 'tool_call':
                   // 工具调用事件
                   if (event.toolCall) {
-                    console.log('Tool Call:', event.toolCall);
+                    const toolCall: ToolCall = {
+                      callId: event.toolCall.callId,
+                      toolName: event.toolCall.toolName,
+                      args: event.toolCall.args,
+                      status: 'running',
+                    };
+                    currentToolCalls.push(toolCall);
+                    updateMessage(assistantMessageId, {
+                      toolCalls: [...currentToolCalls],
+                    });
                   }
                   break;
 
                 case 'tool_result':
                   // 工具结果事件
                   if (event.result) {
-                    console.log('Tool Result:', event.result);
+                    const idx = currentToolCalls.findIndex((tc) => tc.callId === event.result!.callId);
+                    if (idx !== -1) {
+                      currentToolCalls[idx] = {
+                        ...currentToolCalls[idx],
+                        result: event.result.result,
+                        status: 'success',
+                        duration: 0,
+                      };
+                      updateMessage(assistantMessageId, {
+                        toolCalls: [...currentToolCalls],
+                      });
+                    }
                   }
                   break;
 

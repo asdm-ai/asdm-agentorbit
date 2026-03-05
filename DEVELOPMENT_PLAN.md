@@ -867,7 +867,7 @@ volumes:
 | Phase 1: 基础架构搭建  | 100%   | 🟢 已完成   | Monorepo、TypeScript、ESLint、Prettier、TailwindCSS、Zustand、TanStack Query 全部配置完成 |
 | Phase 2: OpenClaw 集成 | 100%   | 🟢 已完成   | WebSocket、HTTP、认证、AgentRunner 完整实现，单元测试完成                                  |
 | Phase 3: 核心功能开发  | 100%   | 🟢 已完成   | 前端 UI、配置页面、后端 API 路由全部完成，前端 API 调用和前后端联调完成                   |
-| Phase 4: 功能完善      | 50%    | 🟡 进行中   | WebSocket 双模通信已实现，待添加工具调用展示、附件上传、多模型切换等                     |
+| Phase 4: 功能完善      | 90%    | 🟡 进行中   | 工具调用展示、附件上传、多模型切换已实现，待性能优化等                     |
 | Phase 5: 测试与部署    | 10%    | 🔴 刚启动   | 测试框架已配置，单元测试完成                                                              |
 
 **关键成果：**
@@ -920,8 +920,32 @@ volumes:
   - `WebSocket Server` - 后端 WebSocket 服务器（288行），支持流式响应、心跳、客户端管理
   - 消息格式统一处理（修复消息包装问题）
   - 流式消息路由优化（简化为单 currentStream 处理器）
+- ✅ 工具调用展示功能完整实现：
+  - ToolCall 类型定义（chat.ts，35行）
+  - ToolCallDisplay 组件（ToolCallDisplay.tsx，完整实现）
+  - MessageItem 集成（条件渲染工具调用显示）
+  - useChat Hook 更新（269行，处理 tool_call 和 tool_result 事件）
+  - chatService 扩展（支持 HTTP/WebSocket 双模工具事件）
+  - Agent Runner 默认工具注册（1177行，3个内置工具）
+  - 测试 API 端点（test.ts，模拟工具调用流）
+- ✅ 附件上传支持功能完整实现：
+  - Attachment 类型定义（chat.ts，46行）
+  - AttachmentUpload 组件（支持文件选择、图片预览、大小验证）
+  - AttachmentDisplay 组件（支持图片/文档图标、文件大小显示）
+  - MessageInput 集成（227行，上传按钮、已选附件管理）
+  - MessageItem 集成（67行，用户消息显示附件）
+  - 后端文件上传接口（upload.ts，multer 文件处理）
+  - 静态文件服务（/uploads 目录）
+  - 集成到聊天接口（chat.ts，attachments 参数处理）
+- ✅ 多模型切换功能完整实现：
+  - ModelSelector 组件（设置页面，支持搜索和刷新）
+  - ModelSwitcher 组件（聊天页面，紧凑快速切换）
+  - 后端模型列表 API（config.ts，9个主流模型）
+  - 设置页面集成（SettingsPage.tsx，替换文本输入）
+  - 聊天页面集成（ChatPage.tsx，头部快捷切换）
+  - 状态管理持久化（settingsStore，LocalStorage 自动保存）
 
-**下一步重点：** 工具调用展示、附件上传、多模型切换、性能优化
+**下一步重点：** 性能优化、生产环境部署准备
 
 ---
 
@@ -999,11 +1023,36 @@ volumes:
 - ✅ CORS 配置优化（修复跨域请求问题）
 - ✅ 页面布局优化（修复滚动条问题，实现固定视口高度）
 
-### Phase 4: 功能完善（第 8-9 周） - 进度: 50%
+### Phase 4: 功能完善（第 8-9 周） - 进度: 90%
 
-- [ ] 添加工具调用展示（后端已完成，前端未实现）
-- [ ] 添加附件上传支持
-- [ ] 实现多模型切换（后端有模型列表 API，前端未实现）
+- [x] 添加工具调用展示（完整实现）：
+  - ✅ ToolCall 类型定义（callId、toolName、args、result、error、status、duration）
+  - ✅ ToolCallDisplay 组件（工具调用列表、展开详情、状态图标、结果展示）
+  - ✅ MessageItem 集成（助手消息显示工具调用）
+  - ✅ useChat Hook 更新（处理 tool_call 和 tool_result 事件）
+  - ✅ chatService 扩展（HTTP 和 WebSocket 模式均支持工具事件）
+  - ✅ Agent Runner 默认工具（get_current_time、get_date_info、calculator）
+  - ✅ 测试 API 端点（/api/test/test-tool-stream）
+- [x] 添加附件上传支持（完整实现）：
+  - ✅ Attachment 类型定义（id、fileName、fileType、fileSize、fileUrl、uploadStatus、progress）
+  - ✅ AttachmentUpload 组件（文件选择、图片预览、大小验证）
+  - ✅ AttachmentDisplay 组件（附件展示、图标、大小显示）
+  - ✅ MessageInput 集成（上传按钮、已选附件管理）
+  - ✅ MessageItem 集成（用户消息显示附件）
+  - ✅ 后端文件上传接口（upload.ts，multer 文件处理）
+  - ✅ 静态文件服务（/uploads 目录）
+  - ✅ 文件类型支持（图片、PDF、文本、Word）
+  - ✅ 文件大小限制（最大 10MB）
+  - ✅ 集成到聊天接口（attachments 参数处理）
+- [x] 实现多模型切换（完整实现）：
+  - ✅ 后端模型列表 API（/api/config/models）
+  - ✅ 丰富的模型列表（GPT-4o、GPT-4 Turbo、Claude 3、Kimi 等）
+  - ✅ ModelSelector 组件（设置页面，支持搜索）
+  - ✅ ModelSwitcher 组件（聊天页面，快速切换）
+  - ✅ 设置页面集成（替换文本输入框）
+  - ✅ 聊天页面集成（头部快速切换）
+  - ✅ 状态管理持久化（settingsStore，LocalStorage）
+  - ✅ 默认模型设置（openai:gpt-4o）
 - [ ] 添加主题定制功能（仅有类型定义）
 - [x] 页面布局优化（实现固定视口高度，消息区域独立滚动）
 - [x] HTTP/WebSocket 双模通信实现（完整实现）：

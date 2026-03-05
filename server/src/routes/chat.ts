@@ -12,6 +12,13 @@ interface SendMessageRequest {
   temperature?: number;
   maxTokens?: number;
   systemPrompt?: string;
+  attachments?: Array<{
+    id: string;
+    fileName: string;
+    fileType: string;
+    fileSize: number;
+    fileUrl: string;
+  }>;
 }
 
 interface StreamMessageRequest {
@@ -21,6 +28,13 @@ interface StreamMessageRequest {
   temperature?: number;
   maxTokens?: number;
   systemPrompt?: string;
+  attachments?: Array<{
+    id: string;
+    fileName: string;
+    fileType: string;
+    fileSize: number;
+    fileUrl: string;
+  }>;
 }
 
 interface SessionResponse {
@@ -65,8 +79,17 @@ interface ErrorResponse {
  */
 router.post('/send', async (req: Request, res: Response) => {
   try {
-    const { message, sessionId, model, temperature, maxTokens, systemPrompt }: SendMessageRequest =
+    const { message, sessionId, model, temperature, maxTokens, systemPrompt, attachments }: SendMessageRequest =
       req.body;
+
+    // 处理附件信息
+    let enhancedMessage = message;
+    if (attachments && attachments.length > 0) {
+      const attachmentInfo = attachments.map((a) =>
+        `\n[附件: ${a.fileName} (${a.fileType})]\n文件大小: ${(a.fileSize / 1024).toFixed(1)}KB\n`
+      );
+      enhancedMessage = `${message}\n\n${attachmentInfo.join('')}`;
+    }
 
     // 验证必填字段
     if (!message || typeof message !== 'string') {
@@ -127,8 +150,17 @@ router.post('/send', async (req: Request, res: Response) => {
  */
 router.post('/stream', async (req: Request, res: Response) => {
   try {
-    const { message, sessionId, model, temperature, maxTokens, systemPrompt }: StreamMessageRequest =
+    const { message, sessionId, model, temperature, maxTokens, systemPrompt, attachments }: StreamMessageRequest =
       req.body;
+
+    // 处理附件信息
+    let enhancedMessage = message;
+    if (attachments && attachments.length > 0) {
+      const attachmentInfo = attachments.map((a) =>
+        `\n[附件: ${a.fileName} (${a.fileType})]\n文件大小: ${(a.fileSize / 1024).toFixed(1)}KB\n`
+      );
+      enhancedMessage = `${message}\n\n${attachmentInfo.join('')}`;
+    }
 
     // 验证必填字段
     if (!message || typeof message !== 'string') {
@@ -154,7 +186,7 @@ router.post('/stream', async (req: Request, res: Response) => {
 
     // 运行流式 Agent
     const result = await agentRunner.runStream({
-      message,
+      message: enhancedMessage,
       sessionId,
       model,
       temperature,

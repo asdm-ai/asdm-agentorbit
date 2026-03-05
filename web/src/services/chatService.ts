@@ -24,6 +24,8 @@ export interface ChatServiceOptions {
 
 export interface StreamCallback {
   onToken?: (token: string) => void;
+  onToolCall?: (toolCall: any) => void;
+  onToolResult?: (result: any) => void;
   onComplete?: (data: any) => void;
   onError?: (error: Error) => void;
 }
@@ -37,6 +39,8 @@ export class ChatService {
   private wsClient: WSClient | null = null;
   private currentStream: {
     onToken?: (token: string) => void;
+    onToolCall?: (toolCall: any) => void;
+    onToolResult?: (result: any) => void;
     onComplete?: (data: any) => void;
     onError?: (error: Error) => void;
   } | null = null;
@@ -64,6 +68,20 @@ export class ChatService {
           // 通知当前活跃的流式响应
           if (this.currentStream?.onToken && message.content) {
             this.currentStream.onToken(message.content);
+          }
+          break;
+
+        case 'tool_call':
+          // 工具调用事件
+          if (this.currentStream?.onToolCall && message.toolCall) {
+            this.currentStream.onToolCall(message.toolCall);
+          }
+          break;
+
+        case 'tool_result':
+          // 工具结果事件
+          if (this.currentStream?.onToolResult && message.result) {
+            this.currentStream.onToolResult(message.result);
           }
           break;
 
@@ -215,6 +233,22 @@ export class ChatService {
       const callbacks: StreamCallback = {
         onToken: (token) => {
           events.push({ type: 'token', content: token });
+          if (resolver) {
+            const r = resolver;
+            resolver = null;
+            r();
+          }
+        },
+        onToolCall: (toolCall) => {
+          events.push({ type: 'tool_call', toolCall });
+          if (resolver) {
+            const r = resolver;
+            resolver = null;
+            r();
+          }
+        },
+        onToolResult: (result) => {
+          events.push({ type: 'tool_result', result });
           if (resolver) {
             const r = resolver;
             resolver = null;

@@ -1,5 +1,25 @@
 // Type definitions for chat
 
+export interface Attachment {
+  id: string;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  fileUrl: string;
+  uploadStatus?: 'uploading' | 'completed' | 'error';
+  progress?: number;
+}
+
+export interface ToolCall {
+  callId: string;
+  toolName: string;
+  args: string;
+  result?: unknown;
+  error?: string;
+  status?: 'pending' | 'running' | 'success' | 'error';
+  duration?: number;
+}
+
 export interface Message {
   id: string;
   role: 'user' | 'assistant' | 'system';
@@ -7,6 +27,8 @@ export interface Message {
   timestamp: Date;
   isStreaming?: boolean;
   error?: boolean;
+  toolCalls?: ToolCall[];
+  attachments?: Attachment[];
 }
 
 export interface ChatSession {

@@ -127,19 +127,54 @@ router.get('/models', async (_req: Request, res: Response) => {
       data: {
         models: [
           {
+            id: 'openai:gpt-4o',
+            name: 'GPT-4o',
+            description: 'OpenAI 最新的高性能多模态模型',
+          },
+          {
+            id: 'openai:gpt-4-turbo',
+            name: 'GPT-4 Turbo',
+            description: 'OpenAI GPT-4 Turbo 高速版',
+          },
+          {
+            id: 'openai:gpt-4',
+            name: 'GPT-4',
+            description: 'OpenAI GPT-4 高级模型',
+          },
+          {
+            id: 'openai:gpt-3.5-turbo',
+            name: 'GPT-3.5 Turbo',
+            description: 'OpenAI GPT-3.5 Turbo 快速响应',
+          },
+          {
+            id: 'anthropic:claude-3-opus',
+            name: 'Claude 3 Opus',
+            description: 'Anthropic Claude 3 Opus 高级模型',
+          },
+          {
+            id: 'anthropic:claude-3-sonnet',
+            name: 'Claude 3 Sonnet',
+            description: 'Anthropic Claude 3 Sonnet 均衡模型',
+          },
+          {
+            id: 'anthropic:claude-3-haiku',
+            name: 'Claude 3 Haiku',
+            description: 'Anthropic Claude 3 Haiku 快速模型',
+          },
+          {
+            id: 'moonshot:kimi',
+            name: 'Kimi',
+            description: 'Moonshot Kimi 智能助手',
+          },
+          {
+            id: 'moonshot:kimi-pro',
+            name: 'Kimi Pro',
+            description: 'Moonshot Kimi Pro 专业版',
+          },
+          {
             id: 'default',
             name: 'Default',
-            description: '默认模型',
-          },
-          {
-            id: 'gpt-4',
-            name: 'GPT-4',
-            description: 'OpenAI GPT-4 模型',
-          },
-          {
-            id: 'gpt-3.5-turbo',
-            name: 'GPT-3.5 Turbo',
-            description: 'OpenAI GPT-3.5 Turbo 模型',
+            description: '默认模型（使用 Gateway 配置的默认值）',
           },
         ],
       },

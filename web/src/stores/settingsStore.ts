@@ -61,7 +61,7 @@ const initialState = {
   fontSize: 'medium' as const,
 
   // 模型配置
-  defaultModel: 'default',
+  defaultModel: 'openai:gpt-4o',
   temperature: 0.7,
   maxTokens: 2048,
 

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useSettingsStore } from '../stores/settingsStore';
+import { ModelSelector } from '../components/settings/ModelSelector';
 
 export interface SettingsPageProps {}
 
@@ -299,21 +300,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = () => {
             >
               默认模型
             </label>
-            <input
-              type="text"
-              value={defaultModel}
-              onChange={(e) => {
-                setDefaultModel(e.target.value);
+            <ModelSelector
+              selectedModel={defaultModel}
+              onModelChange={(model) => {
+                setDefaultModel(model);
                 setHasChanges(true);
               }}
-              style={{
-                width: '100%',
-                padding: '0.5rem',
-                border: '1px solid #d1d5db',
-                borderRadius: '4px',
-                fontSize: '0.875rem',
-              }}
-              placeholder="default"
             />
           </div>
 

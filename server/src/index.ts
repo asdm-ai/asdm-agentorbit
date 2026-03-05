@@ -9,6 +9,8 @@ import healthRouter from './routes/health.js';
 import authRouter from './routes/auth.js';
 import chatRouter from './routes/chat.js';
 import configRouter from './routes/config.js';
+import testRouter from './routes/test.js';
+import uploadRouter, { serveUploads } from './routes/upload.js';
 import { initializeWebSocket, getConnectionStats, closeAllConnections } from './routes/chatWs.js';
 
 dotenv.config();
@@ -53,6 +55,13 @@ app.use('/api/chat', chatRouter);
 
 // Config routes
 app.use('/api/config', configRouter);
+
+// Test routes
+app.use('/api/test', testRouter);
+
+// Upload routes
+app.use('/api/upload', uploadRouter);
+serveUploads(app);
 
 // WebSocket 状态路由
 app.get('/api/ws/stats', (_req, res) => {

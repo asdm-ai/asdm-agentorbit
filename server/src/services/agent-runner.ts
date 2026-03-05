@@ -15,13 +15,22 @@ import {
   OpenClawHttpClient,
   OpenClawHttpConfig,
   ChatMessage,
-  Tool,
   ToolCall,
   ChatCompletionChunk,
   ToolCallRequest,
   ToolCallResponse,
   OpenClawError,
 } from './openclaw-http.js';
+
+// 本地 Tool 类型定义（与 openclaw-http.ts 中的一致）
+interface Tool {
+  type: 'function';
+  function: {
+    name: string;
+    description?: string;
+    parameters?: Record<string, unknown>;
+  };
+}
 import { OpenClawWs, OpenClawWsOptions } from './openclaw-ws.js';
 
 // ==================== Types ====================
@@ -242,6 +251,9 @@ export class AgentRunner extends EventEmitter {
         this.registerToolHandler(name, handler);
       }
     }
+
+    // 注册默认工具
+    this.registerDefaultTools();
   }
 
   // ==================== Setup & Lifecycle ====================
@@ -321,6 +333,111 @@ export class AgentRunner extends EventEmitter {
 
     this.wsClient?.close();
     this.emit('disconnected');
+  }
+
+  // ==================== Tool Management ====================
+
+  /**
+   * 注册默认工具
+   */
+  private registerDefaultTools(): void {
+    // 获取当前时间工具
+    this.registerToolHandler('get_current_time', async (_args) => {
+      const now = new Date();
+      return {
+        date: now.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }),
+        time: now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        timestamp: now.getTime(),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        weekday: now.toLocaleDateString('zh-CN', { weekday: 'long' }),
+      };
+    });
+
+    // 获取日期信息工具
+    this.registerToolHandler('get_date_info', async (args) => {
+      const date = args.date ? new Date(args.date as string) : new Date();
+      return {
+        year: date.getFullYear(),
+        month: date.getMonth() + 1,
+        day: date.getDate(),
+        weekday: date.toLocaleDateString('zh-CN', { weekday: 'long' }),
+        isoString: date.toISOString(),
+      };
+    });
+
+    // 简单计算工具
+    this.registerToolHandler('calculator', async (args) => {
+      const { expression } = args as { expression: string };
+      try {
+        // 安全的计算，仅支持基本数学运算
+        const sanitized = expression.replace(/[^0-9+\-*/().\s]/g, '');
+        // eslint-disable-next-line no-new-func
+        const result = Function(`"use strict"; return (${sanitized})`)();
+        return { expression, result };
+      } catch (error) {
+        throw new Error(`计算错误: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    });
+  }
+
+  /**
+   * 获取可用工具列表
+   */
+  getAvailableTools(): Tool[] {
+    return Array.from(this.toolHandlers.keys()).map((name) => ({
+      type: 'function' as const,
+      function: {
+        name,
+        description: this.getToolDescription(name),
+        parameters: this.getToolParameters(name),
+      },
+    }));
+  }
+
+  /**
+   * 获取工具描述
+   */
+  private getToolDescription(name: string): string {
+    const descriptions: Record<string, string> = {
+      get_current_time: '获取当前日期和时间',
+      get_date_info: '获取指定日期的详细信息',
+      calculator: '执行数学计算',
+    };
+    return descriptions[name] || '未知工具';
+  }
+
+  /**
+   * 获取工具参数
+   */
+  private getToolParameters(name: string): Record<string, unknown> {
+    const parameters: Record<string, Record<string, unknown>> = {
+      get_current_time: {
+        type: 'object',
+        properties: {},
+        required: [],
+      },
+      get_date_info: {
+        type: 'object',
+        properties: {
+          date: {
+            type: 'string',
+            description: '日期字符串（可选，默认为当前日期）',
+          },
+        },
+        required: [],
+      },
+      calculator: {
+        type: 'object',
+        properties: {
+          expression: {
+            type: 'string',
+            description: '数学表达式，例如: 2 + 3 * 4',
+          },
+        },
+        required: ['expression'],
+      },
+    };
+    return parameters[name] || { type: 'object', properties: {} };
   }
 
   // ==================== Session Management ====================
@@ -450,8 +567,8 @@ export class AgentRunner extends EventEmitter {
       // 构建消息列表
       const messages = this.buildMessages(options, session);
 
-      // 准备工具
-      const tools = this.options.enableTools ? options.tools : undefined;
+      // 准备工具（如果没有提供，使用注册的默认工具）
+      const tools = this.options.enableTools ? (options.tools || this.getAvailableTools()) : undefined;
 
       // 使用 HTTP 客户端发送请求
       if (!this.httpClient) {
@@ -560,8 +677,8 @@ export class AgentRunner extends EventEmitter {
       // 构建消息列表
       const messages = this.buildMessages(options, session);
 
-      // 准备工具
-      const tools = this.options.enableTools ? options.tools : undefined;
+      // 准备工具（如果没有提供，使用注册的默认工具）
+      const tools = this.options.enableTools ? (options.tools || this.getAvailableTools()) : undefined;
 
       // 检查客户端
       if (!this.httpClient) {
