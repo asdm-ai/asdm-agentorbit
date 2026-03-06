@@ -94,18 +94,18 @@ function sendToClient(ws: WSWebSocket, response: WSResponse): void {
  */
 export function initializeWebSocket(server: HTTPServer): void {
   if (wss) {
-    console.log('[WebSocket] Server already initialized');
+    console.log('[WS] ⚠️ Server already initialized');
     return;
   }
 
   wss = new WSServer({ server, path: '/ws' });
 
-  wss.on('connection', (ws: WSWebSocket) => {
+  wss.on('connection', (ws: WSWebSocket, req) => {
     const clientId = generateClientId();
+    const clientIp = req.socket.remoteAddress || 'unknown';
     clients.set(ws, { id: clientId });
 
-    console.log(`[WebSocket] Client connected: ${clientId}`);
-    console.log(`[WebSocket] Total clients: ${clients.size}`);
+    console.log(`[WS] 🔌 ${clientId} connected from ${clientIp} | Total: ${clients.size}`);
 
     // 发送欢迎消息
     sendToClient(ws, {
@@ -126,10 +126,11 @@ export function initializeWebSocket(server: HTTPServer): void {
 
         // 处理聊天消息
         if (message.type === 'chat' && message.data) {
+          console.log(`[WS][${clientId}] 💬 Message: ${message.data.message?.substring(0, 100)} | Session: ${message.data.sessionId || 'new'}`);
           await handleChatMessage(ws, message.data);
         }
       } catch (error) {
-        console.error('[WebSocket] Error handling message:', error);
+        console.error(`[WS][${clientId}] ❌ Error: ${error instanceof Error ? error.message : 'Unknown'}`);
         sendToClient(ws, {
           type: 'error',
           error: error instanceof Error ? error.message : 'Failed to process message',
@@ -139,28 +140,35 @@ export function initializeWebSocket(server: HTTPServer): void {
 
   // 处理错误
   ws.on('error', (error: Error) => {
-      console.error(`[WebSocket] Error for client ${clientId}:`, error);
-    });
+    console.error(`[WS][${clientId}] ❌ Connection error: ${error.message}`);
+  });
 
     // 处理关闭
-    ws.on('close', () => {
-      console.log(`[WebSocket] Client disconnected: ${clientId}`);
+    ws.on('close', (code, reason) => {
+      console.log(`[WS] 🔌 ${clientId} disconnected | Code: ${code} | Reason: ${reason.toString() || 'none'} | Remaining: ${clients.size - 1}`);
       clients.delete(ws);
-      console.log(`[WebSocket] Total clients: ${clients.size}`);
     });
   });
 
   wss?.on('error', (error: Error) => {
-    console.error('[WebSocket] Server error:', error);
+    console.error(`[WS] ❌ Server error: ${error.message}`);
   });
 
-  console.log('[WebSocket] Server initialized on path /ws');
+  wss?.on('listening', () => {
+    console.log('[WS] ✅ Server started on /ws');
+  });
+
+  console.log('[WS] ✅ Server initialized');
 }
 
 /**
  * 处理聊天消息
  */
 async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Promise<void> {
+  const startTime = Date.now();
+  const client = clients.get(ws);
+  const clientId = client?.id || 'unknown';
+
   if (!data) {
     sendToClient(ws, { type: 'error', error: 'Invalid message data' });
     return;
@@ -174,7 +182,6 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
     return;
   }
 
-  const client = clients.get(ws);
   if (!client) {
     sendToClient(ws, { type: 'error', error: 'Client not found' });
     return;
@@ -183,8 +190,14 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
   try {
     const agentRunner = getAgentRunner();
 
+    const modelDisplay = model === 'default' ? `${model} (default)` : model || 'default (default)';
+    console.log(`[WS][${clientId}] 🚀 Processing | Model: ${modelDisplay} | Session: ${sessionId || 'new'}`);
+
     // 发送开始事件
     sendToClient(ws, { type: 'start', sessionId });
+
+    let tokenCount = 0;
+    let toolCallCount = 0;
 
     // 运行流式 Agent
     const result = await agentRunner.runStream(
@@ -197,10 +210,17 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
         systemPrompt,
         stream: true,
         onToken: (token) => {
+          tokenCount++;
+          // 每 100 个 token 打印一次日志（避免日志过多）
+          if (tokenCount % 100 === 0) {
+            console.log(`[WS][${clientId}] 📝 Streaming tokens: ${tokenCount}`);
+          }
           // 发送 token 事件
           sendToClient(ws, { type: 'token', content: token });
         },
         onToolCall: (toolCall, _context) => {
+          toolCallCount++;
+          console.log(`[WS][${clientId}] 🔧 Tool: ${toolCall.function.name}(${toolCall.function.arguments.substring(0, 100)})`);
           // 发送工具调用事件
           sendToClient(ws, {
             type: 'tool_call',
@@ -212,6 +232,10 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
           });
         },
         onToolResult: (toolResult, _context) => {
+          const resultStr = typeof toolResult.result === 'string'
+            ? toolResult.result
+            : JSON.stringify(toolResult.result);
+          console.log(`[WS][${clientId}] ✅ Tool result: ${resultStr.substring(0, 100)}`);
           // 发送工具结果事件
           sendToClient(ws, {
             type: 'tool_result',
@@ -224,6 +248,10 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
         },
       }
     );
+
+    const duration = Date.now() - startTime;
+
+    console.log(`[WS][${clientId}] ✅ Complete | Tokens: ${result.usage?.totalTokens || 'N/A'} | Tools: ${toolCallCount} | Duration: ${duration}ms`);
 
     // 发送完成事件
     sendToClient(ws, {
@@ -241,7 +269,8 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
     // 发送结束事件
     sendToClient(ws, { type: 'end' });
   } catch (error) {
-    console.error('[WebSocket] Error in handleChatMessage:', error);
+    const duration = Date.now() - startTime;
+    console.error(`[WS][${clientId}] ❌ Failed: ${error instanceof Error ? error.message : 'Unknown'} | Duration: ${duration}ms`);
 
     // 发送错误事件
     sendToClient(ws, {

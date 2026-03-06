@@ -23,6 +23,51 @@ const httpServer = createServer(app);
 
 // ==================== Middleware ====================
 
+// 自定义日志中间件 - 记录请求和响应的详细信息
+app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const start = Date.now();
+  const requestId = Math.random().toString(36).substring(7);
+
+  // 为每个请求生成唯一 ID
+  (req as any).requestId = requestId;
+
+  // 记录请求信息
+  const bodySummary = ['POST', 'PUT', 'PATCH'].includes(req.method) && req.body
+    ? ` | Body: ${JSON.stringify(req.body).substring(0, 200)}`
+    : '';
+  console.log(`[${requestId}] → ${req.method} ${req.url}${bodySummary}`);
+
+  // 拦截响应
+  const originalJson = res.json;
+  const originalSend = res.send;
+  let responseBody: any = null;
+
+  res.json = function(body: any) {
+    responseBody = body;
+    return originalJson.call(this, body);
+  };
+
+  res.send = function(body: any) {
+    if (typeof body === 'string') {
+      responseBody = { message: body.substring(0, 100) };
+    } else if (Buffer.isBuffer(body)) {
+      responseBody = { type: 'Buffer', size: body.length };
+    }
+    return originalSend.call(this, body);
+  };
+
+  // 监听响应完成事件
+  res.on('finish', () => {
+    const duration = Date.now() - start;
+    const responseSummary = responseBody
+      ? ` | Response: ${JSON.stringify(responseBody).substring(0, 200)}`
+      : '';
+    console.log(`[${requestId}] ← ${res.statusCode} | ${duration}ms${responseSummary}`);
+  });
+
+  next();
+});
+
 app.use(helmet({
   crossOriginOpenerPolicy: { policy: "unsafe-none" },
   crossOriginResourcePolicy: { policy: "cross-origin" },
@@ -79,8 +124,10 @@ app.use((_req, res) => {
 });
 
 // Error handler
-app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error('Unhandled error:', err);
+app.use((err: Error, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const requestId = (req as any).requestId || 'unknown';
+  console.error(`[${requestId}] ❌ Error: ${err.message} | ${req.method} ${req.url}`);
+
   res.status(500).json({
     success: false,
     error: err.message || 'Internal server error',

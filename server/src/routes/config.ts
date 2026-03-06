@@ -52,7 +52,7 @@ interface ErrorResponse {
 router.get('/', async (_req: Request, res: Response) => {
   try {
     const gatewayUrl = process.env.OPENCLAW_GATEWAY_URL || 'http://localhost:18789';
-    const defaultModel = process.env.DEFAULT_MODEL || 'default';
+    const defaultModel = process.env.DEFAULT_MODEL || 'openai:gpt-4o';
     const enableTools = process.env.ENABLE_TOOLS !== 'false';
     const defaultTemperature = parseFloat(process.env.DEFAULT_TEMPERATURE || '0.7');
     const defaultMaxTokens = parseInt(process.env.DEFAULT_MAX_TOKENS || '2048');
@@ -97,7 +97,7 @@ router.post('/', async (req: Request, res: Response) => {
     const response: UpdateConfigResponse = {
       success: true,
       data: {
-        defaultModel: defaultModel || process.env.DEFAULT_MODEL || 'default',
+        defaultModel: defaultModel || process.env.DEFAULT_MODEL || 'openai:gpt-4o',
         temperature: temperature ?? parseFloat(process.env.DEFAULT_TEMPERATURE || '0.7'),
         maxTokens: maxTokens ?? parseInt(process.env.DEFAULT_MAX_TOKENS || '2048'),
       },

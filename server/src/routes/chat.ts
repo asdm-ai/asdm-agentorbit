@@ -82,6 +82,8 @@ router.post('/send', async (req: Request, res: Response) => {
     const { message, sessionId, model, temperature, maxTokens, systemPrompt, attachments }: SendMessageRequest =
       req.body;
 
+    console.log(`[HTTP] 💬 Message: ${message?.substring(0, 100)} | Session: ${sessionId || 'new'} | Model: ${model || 'default'}`);
+
     // 处理附件信息
     let enhancedMessage = message;
     if (attachments && attachments.length > 0) {
@@ -115,6 +117,8 @@ router.post('/send', async (req: Request, res: Response) => {
       stream: false,
     });
 
+    console.log(`[HTTP] ✅ Complete | Tokens: ${result.usage?.totalTokens || 'N/A'} | Duration: ${result.duration}ms`);
+
     const response: SendResponse = {
       success: true,
       data: {
@@ -135,7 +139,7 @@ router.post('/send', async (req: Request, res: Response) => {
 
     res.json(response);
   } catch (error) {
-    console.error('Error in /chat/send:', error);
+    console.error('[HTTP] ❌ Error:', error instanceof Error ? error.message : 'Unknown');
     const errorResponse: ErrorResponse = {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to send message',
@@ -152,6 +156,8 @@ router.post('/stream', async (req: Request, res: Response) => {
   try {
     const { message, sessionId, model, temperature, maxTokens, systemPrompt, attachments }: StreamMessageRequest =
       req.body;
+
+    console.log(`[HTTP Stream] 💬 Message: ${message?.substring(0, 100)} | Session: ${sessionId || 'new'} | Model: ${model || 'default'}`);
 
     // 处理附件信息
     let enhancedMessage = message;
@@ -180,6 +186,8 @@ router.post('/stream', async (req: Request, res: Response) => {
     res.setHeader('X-Accel-Buffering', 'no');
 
     const agentRunner = getAgentRunner();
+    let tokenCount = 0;
+    let toolCallCount = 0;
 
     // 发送开始事件
     res.write(`data: ${JSON.stringify({ type: 'start', sessionId })}\n\n`);
@@ -194,10 +202,17 @@ router.post('/stream', async (req: Request, res: Response) => {
       systemPrompt,
       stream: true,
       onToken: (token) => {
+        tokenCount++;
+        // 每 100 个 token 打印一次日志（避免日志过多）
+        if (tokenCount % 100 === 0) {
+          console.log(`[HTTP Stream] 📝 Streaming tokens: ${tokenCount}`);
+        }
         // 发送 token 事件
         res.write(`data: ${JSON.stringify({ type: 'token', content: token })}\n\n`);
       },
       onToolCall: (toolCall, _context) => {
+        toolCallCount++;
+        console.log(`[HTTP Stream] 🔧 Tool: ${toolCall.function.name}(${toolCall.function.arguments.substring(0, 100)})`);
         // 发送工具调用事件
         res.write(
           `data: ${JSON.stringify({
@@ -211,6 +226,10 @@ router.post('/stream', async (req: Request, res: Response) => {
         );
       },
       onToolResult: (toolResult, _context) => {
+        const resultStr = typeof toolResult.result === 'string'
+          ? toolResult.result
+          : JSON.stringify(toolResult.result);
+        console.log(`[HTTP Stream] ✅ Tool result: ${resultStr.substring(0, 100)}`);
         // 发送工具结果事件
         res.write(
           `data: ${JSON.stringify({
@@ -224,6 +243,8 @@ router.post('/stream', async (req: Request, res: Response) => {
         );
       },
     });
+
+    console.log(`[HTTP Stream] ✅ Complete | Tokens: ${result.usage?.totalTokens || 'N/A'} | Tools: ${toolCallCount} | Duration: ${result.duration}ms`);
 
     // 发送完成事件
     res.write(
@@ -244,8 +265,7 @@ router.post('/stream', async (req: Request, res: Response) => {
     res.write(`data: ${JSON.stringify({ type: 'end' })}\n\n`);
     res.end();
   } catch (error) {
-    console.error('Error in /chat/stream:', error);
-
+    console.error('[HTTP Stream] ❌ Error:', error instanceof Error ? error.message : 'Unknown');
     // 发送错误事件
     const errorData = {
       type: 'error' as const,
