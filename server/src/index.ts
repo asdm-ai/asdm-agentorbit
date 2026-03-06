@@ -4,6 +4,9 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import { createServer } from 'http';
 import dotenv from 'dotenv';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 import healthRouter from './routes/health.js';
 import authRouter from './routes/auth.js';
@@ -13,10 +16,91 @@ import testRouter from './routes/test.js';
 import uploadRouter, { serveUploads } from './routes/upload.js';
 import { initializeWebSocket, getConnectionStats, closeAllConnections } from './routes/chatWs.js';
 
+// Get __dirname in ESM
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Get PID file path
+const PID_FILE = path.join(__dirname, '..', '.server-dev.pid');
+
+// Clean up port on startup
+function cleanupPort() {
+  try {
+    if (fs.existsSync(PID_FILE)) {
+      const pid = parseInt(fs.readFileSync(PID_FILE, 'utf-8').trim());
+      if (pid && !isNaN(pid)) {
+        try {
+          // Try to kill the process
+          process.kill(pid, 'SIGTERM');
+          console.log(`[Server] Killed previous server process (PID: ${pid})`);
+        } catch (err) {
+          // Process doesn't exist, that's fine
+          console.log(`[Server] Previous server process (PID: ${pid}) not running`);
+        }
+      }
+      fs.unlinkSync(PID_FILE);
+    }
+  } catch (err) {
+    console.error('[Server] Error cleaning up port:', err);
+  }
+}
+
+// Save current process ID
+function savePid() {
+  try {
+    fs.writeFileSync(PID_FILE, process.pid.toString());
+  } catch (err) {
+    console.error('[Server] Error saving PID:', err);
+  }
+}
+
+// Clean up on exit
+function setupCleanupHandlers(server: any) {
+  const cleanup = () => {
+    try {
+      console.log('[Server] Cleaning up...');
+      closeAllConnections();
+
+      // Delete PID file
+      if (fs.existsSync(PID_FILE)) {
+        fs.unlinkSync(PID_FILE);
+      }
+
+      console.log('[Server] Cleanup complete');
+    } catch (err) {
+      console.error('[Server] Error during cleanup:', err);
+    }
+  };
+
+  const gracefulShutdown = (signal: string) => {
+    console.log(`[Server] ${signal} signal received: shutting down gracefully`);
+    cleanup();
+
+    // Force close server after timeout
+    setTimeout(() => {
+      console.log('[Server] Forcing shutdown...');
+      server.close(() => {
+        console.log('[Server] Server closed');
+        process.exit(0);
+      });
+    }, 5000);
+
+    // Close all connections immediately
+    server.close(() => {
+      console.log('[Server] Server closed gracefully');
+      process.exit(0);
+    });
+  };
+
+  process.on('exit', cleanup);
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+}
+
 dotenv.config();
 
 const app: express.Application = express();
-const PORT = process.env.PORT || 3001;
+const PORT = parseInt(process.env.PORT || '3001', 10);
 
 // 创建 HTTP 服务器（用于 WebSocket）
 const httpServer = createServer(app);
@@ -27,6 +111,7 @@ const httpServer = createServer(app);
 app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
   const start = Date.now();
   const requestId = Math.random().toString(36).substring(7);
+  const timestamp = new Date().toISOString();
 
   // 为每个请求生成唯一 ID
   (req as any).requestId = requestId;
@@ -35,7 +120,7 @@ app.use((req: express.Request, res: express.Response, next: express.NextFunction
   const bodySummary = ['POST', 'PUT', 'PATCH'].includes(req.method) && req.body
     ? ` | Body: ${JSON.stringify(req.body).substring(0, 200)}`
     : '';
-  console.log(`[${requestId}] → ${req.method} ${req.url}${bodySummary}`);
+  console.log(`[${timestamp}] [${requestId}] → ${req.method} ${req.url}${bodySummary}`);
 
   // 拦截响应
   const originalJson = res.json;
@@ -59,10 +144,11 @@ app.use((req: express.Request, res: express.Response, next: express.NextFunction
   // 监听响应完成事件
   res.on('finish', () => {
     const duration = Date.now() - start;
+    const responseTimestamp = new Date().toISOString();
     const responseSummary = responseBody
       ? ` | Response: ${JSON.stringify(responseBody).substring(0, 200)}`
       : '';
-    console.log(`[${requestId}] ← ${res.statusCode} | ${duration}ms${responseSummary}`);
+    console.log(`[${responseTimestamp}] [${requestId}] ← ${res.statusCode} | ${duration}ms${responseSummary}`);
   });
 
   next();
@@ -126,7 +212,8 @@ app.use((_req, res) => {
 // Error handler
 app.use((err: Error, req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const requestId = (req as any).requestId || 'unknown';
-  console.error(`[${requestId}] ❌ Error: ${err.message} | ${req.method} ${req.url}`);
+  const timestamp = new Date().toISOString();
+  console.error(`[${timestamp}] [${requestId}] Error: ${err.message} | ${req.method} ${req.url}`);
 
   res.status(500).json({
     success: false,
@@ -137,32 +224,25 @@ app.use((err: Error, req: express.Request, res: express.Response, _next: express
 
 // ==================== Start Server ====================
 
+// Clean up port on startup
+cleanupPort();
+
+// Save current PID
+savePid();
+
 // 初始化 WebSocket 服务器
 initializeWebSocket(httpServer);
 
 const server = httpServer.listen(PORT, () => {
-  console.log(`ASDM OpenClaw Channel Server running on port ${PORT}`);
-  console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`Gateway URL: ${process.env.OPENCLAW_GATEWAY_URL || 'http://localhost:18789'}`);
-  console.log(`WebSocket: ws://localhost:${PORT}/ws`);
+  console.log(`[${new Date().toISOString()}] [Server] ASDM OpenClaw Channel Server running on port ${PORT}`);
+  console.log(`[${new Date().toISOString()}] [Server] Environment: ${process.env.NODE_ENV || 'development'}`);
+  console.log(`[${new Date().toISOString()}] [Server] Gateway URL: ${process.env.OPENCLAW_GATEWAY_URL || 'http://localhost:18789'}`);
+  console.log(`[${new Date().toISOString()}] [Server] WebSocket: ws://localhost:${PORT}/ws`);
+  console.log(`[${new Date().toISOString()}] [Server] PID: ${process.pid}`);
 });
 
-// Graceful shutdown
-process.on('SIGTERM', () => {
-  console.log('SIGTERM signal received: closing servers');
-  closeAllConnections();
-  server.close(() => {
-    console.log('Servers closed');
-  });
-});
-
-process.on('SIGINT', () => {
-  console.log('SIGINT signal received: closing servers');
-  closeAllConnections();
-  server.close(() => {
-    console.log('Servers closed');
-  });
-});
+// Setup cleanup handlers
+setupCleanupHandlers(server);
 
 export default app;
 

@@ -4,6 +4,7 @@
   "description": "ASDM OpenClaw Channel Server - Express + TypeScript backend",
   "main": "dist/index.js",
   "scripts": {
+    "predev": "bash cleanup.sh",
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",

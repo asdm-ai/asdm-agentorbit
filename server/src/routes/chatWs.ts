@@ -94,7 +94,8 @@ function sendToClient(ws: WSWebSocket, response: WSResponse): void {
  */
 export function initializeWebSocket(server: HTTPServer): void {
   if (wss) {
-    console.log('[WS] ⚠️ Server already initialized');
+    const ts = new Date().toISOString();
+    console.log(`[${ts}] [WS] Server already initialized`);
     return;
   }
 
@@ -105,7 +106,8 @@ export function initializeWebSocket(server: HTTPServer): void {
     const clientIp = req.socket.remoteAddress || 'unknown';
     clients.set(ws, { id: clientId });
 
-    console.log(`[WS] 🔌 ${clientId} connected from ${clientIp} | Total: ${clients.size}`);
+    const ts = new Date().toISOString();
+    console.log(`[${ts}] [WS] ${clientId} connected from ${clientIp} | Total: ${clients.size}`);
 
     // 发送欢迎消息
     sendToClient(ws, {
@@ -126,11 +128,13 @@ export function initializeWebSocket(server: HTTPServer): void {
 
         // 处理聊天消息
         if (message.type === 'chat' && message.data) {
-          console.log(`[WS][${clientId}] 💬 Message: ${message.data.message?.substring(0, 100)} | Session: ${message.data.sessionId || 'new'}`);
+          const ts = new Date().toISOString();
+          console.log(`[${ts}] [WS][${clientId}] Message: ${message.data.message?.substring(0, 100)} | Session: ${message.data.sessionId || 'new'}`);
           await handleChatMessage(ws, message.data);
         }
       } catch (error) {
-        console.error(`[WS][${clientId}] ❌ Error: ${error instanceof Error ? error.message : 'Unknown'}`);
+        const ts = new Date().toISOString();
+        console.error(`[${ts}] [WS][${clientId}] Error: ${error instanceof Error ? error.message : 'Unknown'}`);
         sendToClient(ws, {
           type: 'error',
           error: error instanceof Error ? error.message : 'Failed to process message',
@@ -140,25 +144,30 @@ export function initializeWebSocket(server: HTTPServer): void {
 
   // 处理错误
   ws.on('error', (error: Error) => {
-    console.error(`[WS][${clientId}] ❌ Connection error: ${error.message}`);
+    const ts = new Date().toISOString();
+    console.error(`[${ts}] [WS][${clientId}] Connection error: ${error.message}`);
   });
 
     // 处理关闭
     ws.on('close', (code, reason) => {
-      console.log(`[WS] 🔌 ${clientId} disconnected | Code: ${code} | Reason: ${reason.toString() || 'none'} | Remaining: ${clients.size - 1}`);
+      const ts = new Date().toISOString();
+      console.log(`[${ts}] [WS] ${clientId} disconnected | Code: ${code} | Reason: ${reason.toString() || 'none'} | Remaining: ${clients.size - 1}`);
       clients.delete(ws);
     });
   });
 
   wss?.on('error', (error: Error) => {
-    console.error(`[WS] ❌ Server error: ${error.message}`);
+    const ts = new Date().toISOString();
+    console.error(`[${ts}] [WS] Server error: ${error.message}`);
   });
 
   wss?.on('listening', () => {
-    console.log('[WS] ✅ Server started on /ws');
+    const ts = new Date().toISOString();
+    console.log(`[${ts}] [WS] Server started on /ws`);
   });
 
-  console.log('[WS] ✅ Server initialized');
+  const ts = new Date().toISOString();
+  console.log(`[${ts}] [WS] Server initialized`);
 }
 
 /**
@@ -191,7 +200,8 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
     const agentRunner = getAgentRunner();
 
     const modelDisplay = model === 'default' ? `${model} (default)` : model || 'default (default)';
-    console.log(`[WS][${clientId}] 🚀 Processing | Model: ${modelDisplay} | Session: ${sessionId || 'new'}`);
+    let ts = new Date().toISOString();
+    console.log(`[${ts}] [WS][${clientId}] Processing | Model: ${modelDisplay} | Session: ${sessionId || 'new'}`);
 
     // 发送开始事件
     sendToClient(ws, { type: 'start', sessionId });
@@ -213,14 +223,16 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
           tokenCount++;
           // 每 100 个 token 打印一次日志（避免日志过多）
           if (tokenCount % 100 === 0) {
-            console.log(`[WS][${clientId}] 📝 Streaming tokens: ${tokenCount}`);
+            ts = new Date().toISOString();
+            console.log(`[${ts}] [WS][${clientId}] Streaming tokens: ${tokenCount}`);
           }
           // 发送 token 事件
           sendToClient(ws, { type: 'token', content: token });
         },
         onToolCall: (toolCall, _context) => {
           toolCallCount++;
-          console.log(`[WS][${clientId}] 🔧 Tool: ${toolCall.function.name}(${toolCall.function.arguments.substring(0, 100)})`);
+          ts = new Date().toISOString();
+          console.log(`[${ts}] [WS][${clientId}] Tool: ${toolCall.function.name}(${toolCall.function.arguments.substring(0, 100)})`);
           // 发送工具调用事件
           sendToClient(ws, {
             type: 'tool_call',
@@ -235,7 +247,7 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
           const resultStr = typeof toolResult.result === 'string'
             ? toolResult.result
             : JSON.stringify(toolResult.result);
-          console.log(`[WS][${clientId}] ✅ Tool result: ${resultStr.substring(0, 100)}`);
+          console.log(`[WS][${clientId}] Tool result: ${resultStr.substring(0, 100)}`);
           // 发送工具结果事件
           sendToClient(ws, {
             type: 'tool_result',
@@ -251,7 +263,8 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
 
     const duration = Date.now() - startTime;
 
-    console.log(`[WS][${clientId}] ✅ Complete | Tokens: ${result.usage?.totalTokens || 'N/A'} | Tools: ${toolCallCount} | Duration: ${duration}ms`);
+    ts = new Date().toISOString();
+    console.log(`[${ts}] [WS][${clientId}] Complete | Tokens: ${result.usage?.totalTokens || 'N/A'} | Tools: ${toolCallCount} | Duration: ${duration}ms`);
 
     // 发送完成事件
     sendToClient(ws, {
@@ -270,7 +283,8 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
     sendToClient(ws, { type: 'end' });
   } catch (error) {
     const duration = Date.now() - startTime;
-    console.error(`[WS][${clientId}] ❌ Failed: ${error instanceof Error ? error.message : 'Unknown'} | Duration: ${duration}ms`);
+    ts = new Date().toISOString();
+    console.error(`[${ts}] [WS][${clientId}] Failed: ${error instanceof Error ? error.message : 'Unknown'} | Duration: ${duration}ms`);
 
     // 发送错误事件
     sendToClient(ws, {
