@@ -150,7 +150,7 @@ router.post('/stream', async (req: Request, res: Response) => {
   try {
     const { message, sessionId, model, temperature, maxTokens, systemPrompt, attachments }: StreamMessageRequest =
       req.body;
-    console.log(`[${ts}] [HTTP Stream] Message: ${message?.substring(0, 100)} | Session: ${sessionId || 'new'} | Model: ${model || 'default'}`);
+    console.log(`[${ts}] [HTTP] [Gateway: HTTP API] Message: ${message?.substring(0, 100)} | Session: ${sessionId || 'new'} | Model: ${model || 'default'}`);
 
     // 处理附件信息
     let enhancedMessage = message;

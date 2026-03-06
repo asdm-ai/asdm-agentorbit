@@ -316,7 +316,7 @@ export class OpenClawWs extends EventEmitter {
    */
   private handleMessage(data: string): void {
     try {
-      console.log('[OpenClawWs] Received message:', data.substring(0, 500));
+      console.log('[OpenClawWs] Received message [WS]:', data.substring(0, 500));
       const parsed = JSON.parse(data);
 
       // Handle Gateway event frame format: {"type":"event","event":"...","payload":{...}}
