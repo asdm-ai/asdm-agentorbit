@@ -298,81 +298,195 @@ curl http://localhost:18789/v1/chat/completions \
 
 ```
 asdm-openclaw-channel/
-├── packages/
-│   ├── frontend/                    # React 前端应用
-│   │   ├── src/
-│   │   │   ├── components/          # UI 组件
-│   │   │   │   ├── chat/            # 对话相关组件
-│   │   │   │   │   ├── ChatView.tsx
-│   │   │   │   │   ├── MessageList.tsx
-│   │   │   │   │   ├── MessageInput.tsx
-│   │   │   │   │   └── StreamingMessage.tsx
-│   │   │   │   ├── settings/        # 设置页面组件
-│   │   │   │   ├── common/          # 通用组件
-│   │   │   │   └── layout/          # 布局组件
-│   │   │   ├── hooks/               # 自定义 Hooks
-│   │   │   │   ├── useChat.ts
-│   │   │   │   ├── useWebSocket.ts
-│   │   │   │   └── useConfig.ts
-│   │   │   ├── stores/              # Zustand 状态管理
-│   │   │   │   ├── chatStore.ts
-│   │   │   │   └── settingsStore.ts
-│   │   │   ├── services/            # API 服务
-│   │   │   │   ├── openclawClient.ts
-│   │   │   │   └── apiClient.ts
-│   │   │   ├── types/               # TypeScript 类型定义
-│   │   │   ├── utils/               # 工具函数
-│   │   │   ├── App.tsx
-│   │   │   └── main.tsx
-│   │   ├── public/
-│   │   ├── index.html
-│   │   ├── vite.config.ts
-│   │   ├── tailwind.config.js
-│   │   ├── tsconfig.json
-│   │   └── package.json
-│   │
-│   ├── backend/                     # Express 后端服务
-│   │   ├── src/
-│   │   │   ├── routes/              # API 路由
-│   │   │   │   ├── chat.ts          # 对话接口
-│   │   │   │   ├── config.ts        # 配置接口
-│   │   │   │   ├── auth.ts          # 认证接口
-│   │   │   │   └── health.ts        # 健康检查
-│   │   │   ├── services/            # 业务逻辑
-│   │   │   │   ├── openclaw/
-│   │   │   │   │   ├── WebSocketClient.ts    # WebSocket 连接管理
-│   │   │   │   │   ├── HttpClient.ts         # HTTP 请求封装
-│   │   │   │   │   ├── AgentRunner.ts        # Agent 执行器
-│   │   │   │   │   └── types.ts              # OpenClaw 类型定义
-│   │   │   │   └── SessionManager.ts
-│   │   │   ├── middleware/          # Express 中间件
-│   │   │   │   ├── auth.ts
-│   │   │   │   ├── errorHandler.ts
-│   │   │   │   └── requestLogger.ts
-│   │   │   ├── config/              # 配置管理
-│   │   │   │   └── index.ts
-│   │   │   ├── types/               # TypeScript 类型
-│   │   │   ├── utils/               # 工具函数
-│   │   │   └── app.ts               # Express 应用入口
-│   │   ├── tsconfig.json
-│   │   └── package.json
-│   │
-│   └── shared/                      # 共享代码
-│       ├── src/
-│       │   ├── types/               # 共享类型定义
-│       │   │   ├── chat.ts
-│       │   │   ├── config.ts
-│       │   │   └── api.ts
-│       │   └── constants/           # 共享常量
-│       └── package.json
+├── web/                            # React 前端应用
+│   ├── src/
+│   │   ├── components/             # UI 组件
+│   │   │   ├── chat/               # 对话相关组件
+│   │   │   │   ├── ChatContainer.tsx      # 对话容器
+│   │   │   │   ├── MessageList.tsx        # 消息列表
+│   │   │   │   ├── MessageItem.tsx        # 单条消息
+│   │   │   │   ├── MessageInput.tsx       # 消息输入
+│   │   │   │   ├── StreamingMessage.tsx   # 流式消息
+│   │   │   │   ├── ToolCallDisplay.tsx    # 工具调用展示
+│   │   │   │   ├── AttachmentUpload.tsx   # 附件上传
+│   │   │   │   ├── AttachmentDisplay.tsx  # 附件展示
+│   │   │   │   └── ModelSwitcher.tsx      # 模型切换
+│   │   │   ├── settings/           # 设置页面组件
+│   │   │   │   ├── ModelSelector.tsx      # 模型选择器
+│   │   │   │   └── ConnectionModeToggle.tsx # 连接模式切换
+│   │   │   ├── layout/             # 布局组件
+│   │   │   │   ├── Header.tsx              # 页面头部
+│   │   │   │   └── Sidebar.tsx             # 侧边栏
+│   │   │   └── common/             # 通用组件
+│   │   ├── pages/                  # 页面组件
+│   │   │   ├── ChatPage.tsx        # 聊天页面
+│   │   │   └── SettingsPage.tsx    # 设置页面
+│   │   ├── stores/                 # Zustand 状态管理
+│   │   │   ├── chatStore.ts        # 聊天状态
+│   │   │   └── settingsStore.ts    # 设置状态
+│   │   ├── services/               # API 服务
+│   │   │   ├── apiClient.ts        # HTTP API 客户端
+│   │   │   ├── chatService.ts      # 统一聊天服务
+│   │   │   └── wsClient.ts         # WebSocket 客户端
+│   │   ├── types/                  # TypeScript 类型定义
+│   │   │   ├── chat.ts             # 聊天相关类型
+│   │   │   ├── config.ts           # 配置相关类型
+│   │   │   └── api.ts              # API 相关类型
+│   │   ├── utils/                  # 工具函数
+│   │   ├── App.tsx                 # 应用入口
+│   │   └── main.tsx                # 主入口
+│   ├── public/                     # 静态资源
+│   ├── index.html                  # HTML 模板
+│   ├── vite.config.ts              # Vite 配置
+│   ├── tailwind.config.js          # TailwindCSS 配置
+│   ├── tsconfig.json               # TypeScript 配置
+│   └── package.json                # 依赖配置
 │
-├── docker-compose.yml               # Docker 编排
-├── Dockerfile                       # Docker 镜像构建
-├── .env.example                     # 环境变量示例
-├── package.json                     # Monorepo 根配置
-├── pnpm-workspace.yaml              # pnpm 工作区配置
-├── tsconfig.base.json               # 共享 TypeScript 配置
-└── README.md                        # 项目文档
+├── server/                         # Express 后端服务
+│   ├── src/
+│   │   ├── routes/                 # API 路由
+│   │   │   ├── chat.ts             # 对话接口（HTTP）
+│   │   │   ├── chatWs.ts           # 对话接口（WebSocket）
+│   │   │   ├── config.ts           # 配置接口
+│   │   │   ├── auth.ts             # 认证接口
+│   │   │   ├── health.ts           # 健康检查
+│   │   │   ├── test.ts             # 测试接口
+│   │   │   └── upload.ts           # 文件上传
+│   │   ├── services/               # 业务逻辑
+│   │   │   ├── agent-runner.ts     # Agent 执行器
+│   │   │   ├── auth.ts             # 认证服务
+│   │   │   ├── openclaw-client.ts  # OpenClaw 客户端
+│   │   │   ├── openclaw-http.ts    # OpenClaw HTTP 客户端
+│   │   │   ├── openclaw-ws.ts      # OpenClaw WebSocket 客户端
+│   │   │   └── index.ts            # 服务导出
+│   │   ├── middleware/             # Express 中间件
+│   │   │   └── auth.ts             # 认证中间件
+│   │   ├── types/                  # TypeScript 类型
+│   │   │   ├── api.ts              # API 类型
+│   │   │   ├── openclaw.ts         # OpenClaw 类型
+│   │   │   └── index.ts            # 类型导出
+│   │   ├── tools/                  # 内置工具
+│   │   │   └── index.ts            # 工具注册
+│   │   ├── __tests__/              # 单元测试
+│   │   │   └── services/           # 服务测试
+│   │   │       ├── agent-runner.test.ts
+│   │   │       ├── auth.test.ts
+│   │   │       ├── openclaw-http.test.ts
+│   │   │       └── openclaw-ws.test.ts
+│   │   └── index.ts                # Express 应用入口
+│   ├── uploads/                    # 上传文件目录
+│   ├── jest.config.js              # Jest 配置
+│   ├── tsconfig.json               # TypeScript 配置
+│   └── package.json                # 依赖配置
+│
+├── DEVELOPMENT_PLAN.md             # 开发计划文档
+├── package.json                    # 根依赖配置
+├── pnpm-workspace.yaml             # pnpm 工作区配置
+└── tsconfig.json                   # 共享 TypeScript 配置
+```
+
+### 3.4 服务端日志系统
+
+服务端实现了简洁高效的日志系统，支持 HTTP 和 WebSocket 双模通信日志记录。
+
+#### 3.4.1 日志设计原则
+
+- **简洁性**：每条日志单行输出，避免多行格式化
+- **可读性**：使用 emoji 标识不同日志类型
+- **完整性**：记录请求/响应的关键信息
+- **可追踪性**：为每个请求分配唯一 ID，便于追踪
+
+#### 3.4.2 HTTP 日志格式
+
+```typescript
+// HTTP 请求日志
+[requestId] → GET /api/config
+
+// HTTP 响应日志
+[requestId] ← 200 OK (45ms)
+
+// HTTP 用户消息日志
+[HTTP] 💬 Message: 你好 | Session: xxx | Model: openai:gpt-4o
+```
+
+**实现位置**：`server/src/index.ts`
+
+```typescript
+app.use((req, res, next) => {
+  const requestId = Math.random().toString(36).substring(7);
+  const startTime = Date.now();
+
+  // 请求日志
+  const bodySummary = ['POST', 'PUT', 'PATCH'].includes(req.method)
+    ? ` | Body: ${JSON.stringify(req.body).substring(0, 100)}`
+    : '';
+  console.log(`[${requestId}] → ${req.method} ${req.url}${bodySummary}`);
+
+  // 响应日志
+  res.on('finish', () => {
+    const duration = Date.now() - startTime;
+    console.log(`[${requestId}] ← ${res.statusCode} ${res.statusMessage} (${duration}ms)`);
+  });
+
+  next();
+});
+```
+
+#### 3.4.3 WebSocket 日志格式
+
+```typescript
+// WebSocket 连接日志
+[WS] 🔌 client_123 connected from 127.0.0.1 | Total: 5
+
+// WebSocket 消息日志
+[WS] 💬 client_123 | Type: message | Session: xxx
+
+// WebSocket 错误日志
+[WS] ❌ client_123 | Error: Connection reset
+
+// WebSocket 断开日志
+[WS] 🔌 client_123 disconnected | Total: 4
+```
+
+**实现位置**：`server/src/routes/chatWs.ts`
+
+```typescript
+wss.on('connection', (ws, req) => {
+  const clientId = `client_${Math.random().toString(36).substring(7)}`;
+  const clientIp = req.socket.remoteAddress || 'unknown';
+
+  console.log(`[WS] 🔌 ${clientId} connected from ${clientIp} | Total: ${clients.size}`);
+
+  ws.on('message', (data) => {
+    const message = JSON.parse(data.toString());
+    console.log(`[WS] 💬 ${clientId} | Type: ${message.type}`);
+
+    // 处理消息...
+  });
+
+  ws.on('error', (error) => {
+    console.log(`[WS] ❌ ${clientId} | Error: ${error.message}`);
+  });
+
+  ws.on('close', () => {
+    console.log(`[WS] 🔌 ${clientId} disconnected | Total: ${clients.size}`);
+  });
+});
+```
+
+#### 3.4.4 启动服务
+
+```bash
+# 启动服务（默认端口 3001）
+PORT=3001 pnpm dev
+
+# 日志输出示例
+[info] Server starting on port 3001...
+[WS] 🚀 WebSocket server listening on /ws
+[WS] 🔌 client_abc123 connected from 127.0.0.1 | Total: 1
+[WS] 💬 client_abc123 | Type: connect
+[HTTP] 💬 Message: 你好 | Session: new | Model: openai:gpt-4o
+[WS] 🔌 client_abc123 disconnected | Total: 0
 ```
 
 ---
@@ -879,12 +993,16 @@ volumes:
 - ✅ 单元测试覆盖核心服务（5个测试文件）
 - ✅ Server 测试类型错误修复完成
 - ✅ 前端对话界面 UI 完整实现：
-  - `MessageItem` - 单条消息渲染，支持用户/助手样式
+  - `MessageItem` - 单条消息渲染，支持用户/助手样式，显示工具调用和附件
   - `MessageList` - 消息列表，自动滚动到底部
-  - `MessageInput` - 输入框，支持回车发送和 Shift+Enter 换行
+  - `MessageInput` - 输入框，支持回车发送、Shift+Enter 换行、附件上传
   - `ChatContainer` - 对话容器，包含头部和操作按钮
   - `StreamingMessage` - 流式消息展示，带打字动画
-  - `useChat` Hook - 消息发送和流式响应逻辑
+  - `ToolCallDisplay` - 工具调用展示，支持展开详情和状态图标
+  - `AttachmentUpload` - 附件上传组件，支持文件选择和预览
+  - `AttachmentDisplay` - 附件展示组件，支持图片和文档图标
+  - `ModelSwitcher` - 模型快速切换组件
+  - `ConnectionModeToggle` - HTTP/WebSocket 连接模式切换组件
 - ✅ 前端状态管理完整实现（chatStore、settingsStore）
 - ✅ 配置管理页面完整实现（549行）：
   - API 配置（API 基础 URL、Gateway URL、Gateway Token）
@@ -894,25 +1012,31 @@ volumes:
   - 配置持久化（自动保存到本地存储）
   - 导航集成（侧边栏视图切换）
 - ✅ 后端 API 路由完整实现：
-  - `POST /api/chat/send` - 发送消息（非流式）
-  - `POST /api/chat/stream` - 流式发送消息（SSE）
+  - `POST /api/chat/send` - 发送消息（非流式，HTTP）
+  - `POST /api/chat/stream` - 流式发送消息（SSE，HTTP）
+  - `WS /ws` - WebSocket 对话接口（实时双向通信）
   - `GET /api/chat/sessions` - 获取会话列表
   - `GET /api/chat/sessions/:id` - 获取会话详情
   - `DELETE /api/chat/sessions/:id` - 删除会话
   - `GET /api/config` - 获取配置
   - `POST /api/config` - 更新配置
-  - `GET /api/config/models` - 获取模型列表
+  - `GET /api/config/models` - 获取模型列表（9个主流模型）
   - `POST /api/auth/login` - 登录
   - `POST /api/auth/logout` - 登出
   - `GET /api/auth/status` - 获取认证状态
   - `GET /health` - 健康检查
   - `GET /health/openclaw` - OpenClaw 连接状态
+  - `POST /api/upload` - 文件上传（支持图片、PDF、文档）
+  - `GET /api/test/*` - 测试接口（工具调用流、流式响应等）
 - ✅ 服务层集成（Agent Runner 单例、OpenClaw HTTP 客户端）
 - ✅ 统一错误处理和类型安全
 - ✅ 前端 API Client 集成（替换所有模拟数据）
 - ✅ 前后端联调完成（流式消息收发测试通过）
 - ✅ OpenClaw Gateway 配置优化（启用 OpenAI 兼容 API）
 - ✅ 页面布局优化（修复滚动条问题，实现固定视口高度）
+- ✅ 服务端日志优化（HTTP 和 WebSocket 双模日志，简洁单行格式）
+- ✅ 默认模型配置（openai:gpt-4o，替换之前的 'default'）
+- ✅ 文件上传功能（multer 处理，/uploads 静态文件服务，10MB 限制）
 - ✅ HTTP/WebSocket 双模通信实现：
   - `WSClient` - WebSocket 客户端（230行），支持自动重连、心跳、事件订阅
   - `ChatService` - 统一聊天服务（330行），抽象 HTTP 和 WebSocket 模式
@@ -944,6 +1068,12 @@ volumes:
   - 设置页面集成（SettingsPage.tsx，替换文本输入）
   - 聊天页面集成（ChatPage.tsx，头部快捷切换）
   - 状态管理持久化（settingsStore，LocalStorage 自动保存）
+- ✅ 服务端日志优化：
+  - HTTP 请求/响应日志（index.ts，自定义中间件）
+  - WebSocket 连接/消息/错误日志（chatWs.ts，单行格式）
+  - 用户消息日志记录（chat.ts，HTTP 模式）
+  - 简洁日志格式（单行输出，emoji 标识，避免过度格式化）
+  - 默认模型配置（openai:gpt-4o，替换 'default'）
 
 **下一步重点：** 性能优化、生产环境部署准备
 
@@ -998,7 +1128,7 @@ volumes:
 - [x] 实现消息流式渲染（前端完整实现，支持打字动画效果）
 - [x] 实现会话管理功能（前端 Zustand store 完整实现）
 - [x] 实现配置管理页面（完整实现，包括 API/UI/模型/功能配置）
-- [x] 实现后端 API 路由（完整实现 Chat、Config、Auth、Health 四个路由）
+- [x] 实现后端 API 路由（完整实现 Chat、Config、Auth、Health、Upload、Test 六个路由）
 - [x] 实现前端 API 调用（完整实现 API Client，支持所有后端接口）
 - [x] 前后端联调测试（成功完成流式消息收发测试）
 
@@ -1009,21 +1139,25 @@ volumes:
 - ✅ 配置管理页面（SettingsPage，549行，包含完整配置表单和持久化）
 - ✅ 导航系统（Sidebar 视图切换、App 状态管理）
 - ✅ 后端 API 路由完整实现：
-  - Chat 路由（chat.ts，338行）- 对话和会话管理
-  - Config 路由（config.ts，145行）- 配置和模型管理
-  - Auth 路由（auth.ts，85行）- 认证状态
-  - Health 路由（health.ts，60行）- 健康检查
-- ✅ 服务层集成（services/index.ts，105行，Agent Runner 单例）
-- ✅ 主应用集成（index.ts，完整路由注册和错误处理）
-- ✅ 前端 API Client（apiClient.ts，411行，支持 14 个 API 端点）
+  - Chat 路由（chat.ts）- 对话和会话管理（HTTP）
+  - ChatWs 路由（chatWs.ts）- 对话和会话管理（WebSocket）
+  - Config 路由（config.ts）- 配置和模型管理
+  - Auth 路由（auth.ts）- 认证状态
+  - Health 路由（health.ts）- 健康检查
+  - Upload 路由（upload.ts）- 文件上传
+  - Test 路由（test.ts）- 测试接口
+- ✅ 服务层集成（Agent Runner 单例）
+- ✅ 主应用集成（完整路由注册和错误处理）
+- ✅ 前端 API Client（apiClient.ts，支持所有后端接口）
 - ✅ OpenClaw Gateway 集成：
-  - 启用 OpenAI 兼容 API（gateway.http.endpoints.chatCompletions.enabled）
+  - 启用 OpenAI 兼容 API
   - 配置认证令牌（OPENCLAW_GATEWAY_TOKEN）
   - 验证流式消息收发（SSE 流式响应正常工作）
 - ✅ CORS 配置优化（修复跨域请求问题）
 - ✅ 页面布局优化（修复滚动条问题，实现固定视口高度）
+- ✅ 服务端口配置（后端默认使用 3001 端口）
 
-### Phase 4: 功能完善（第 8-9 周） - 进度: 90%
+### Phase 4: 功能完善（第 8-9 周） - 进度: 95%
 
 - [x] 添加工具调用展示（完整实现）：
   - ✅ ToolCall 类型定义（callId、toolName、args、result、error、status、duration）
@@ -1056,16 +1190,19 @@ volumes:
 - [ ] 添加主题定制功能（仅有类型定义）
 - [x] 页面布局优化（实现固定视口高度，消息区域独立滚动）
 - [x] HTTP/WebSocket 双模通信实现（完整实现）：
-  - ✅ WebSocket 客户端（wsClient.ts，230行）
-  - ✅ 统一聊天服务（chatService.ts，330行）
+  - ✅ WebSocket 客户端（wsClient.ts）
+  - ✅ 统一聊天服务（chatService.ts）
   - ✅ 连接模式切换 UI（ConnectionModeToggle.tsx）
-  - ✅ WebSocket 服务器（chatWs.ts，288行）
+  - ✅ WebSocket 服务器（chatWs.ts）
   - ✅ 消息格式统一处理
   - ✅ 流式消息路由优化
+- [x] 服务端日志优化（HTTP 和 WebSocket 双模日志，简洁单行格式）
 - [ ] 性能优化
 
-### Phase 5: 测试与部署（第 10 周） - 进度: 0%
+### Phase 5: 测试与部署（第 10 周） - 进度: 10%
 
+- [x] 单元测试框架配置
+- [x] 核心服务单元测试（Agent Runner、Auth、WebSocket、HTTP 客户端）
 - [ ] 完善单元测试覆盖率
 - [ ] 进行集成测试
 - [ ] 配置 CI/CD 流程
@@ -1096,6 +1233,14 @@ volumes:
 2. **超时处理**：所有请求应设置合理的超时时间
 3. **错误边界**：前端应实现 React Error Boundary
 4. **日志记录**：后端应记录详细的错误日志
+
+### 7.4 日志管理
+
+1. **日志格式**：使用简洁的单行日志格式，避免过度格式化
+2. **日志级别**：区分不同级别的日志（INFO、WARN、ERROR）
+3. **日志追踪**：为每个请求分配唯一 ID，便于问题追踪
+4. **日志轮转**：生产环境应实现日志文件轮转，避免磁盘占满
+5. **敏感信息**：避免在日志中记录敏感信息（Token、密码等）
 
 ---
 
