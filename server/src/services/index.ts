@@ -1,7 +1,7 @@
 /**
  * Services Index
  *
- * 导出和管理所有服务实例
+ * Export and manage all service instances
  */
 
 import { AgentRunner, AgentRunnerOptions } from './agent-runner.js';
@@ -10,7 +10,7 @@ import { OpenClawHttpConfig } from './openclaw-http.js';
 // ==================== Service Instances ====================
 
 /**
- * 获取 OpenClaw HTTP 配置
+ * Get OpenClaw HTTP config
  */
 function getOpenClawHttpConfig(): OpenClawHttpConfig {
   return {
@@ -21,7 +21,41 @@ function getOpenClawHttpConfig(): OpenClawHttpConfig {
 }
 
 /**
- * 创建 Agent Runner 实例
+ * Gateway authentication config for WebSocket connections
+ * Corresponds to ConnectParams.auth structure in OpenClaw Gateway
+ */
+export interface GatewayAuthConfig {
+  /** Gateway token (auth.token) - used when gateway.auth.mode = "token" */
+  token?: string;
+  /** Device token (auth.deviceToken) - for paired device authentication */
+  deviceToken?: string;
+  /** Gateway password (auth.password) - used when gateway.auth.mode = "password" */
+  password?: string;
+}
+
+/**
+ * Get Gateway authentication config from environment variables
+ * Priority: OPENCLAW_GATEWAY_TOKEN > OPENCLAW_GATEWAY_DEVICE_TOKEN > OPENCLAW_GATEWAY_PASSWORD
+ */
+export function getGatewayAuthConfig(): GatewayAuthConfig {
+  const token = process.env.OPENCLAW_GATEWAY_TOKEN;
+  const deviceToken = process.env.OPENCLAW_GATEWAY_DEVICE_TOKEN;
+  const password = process.env.OPENCLAW_GATEWAY_PASSWORD;
+
+  if (token) {
+    return { token };
+  }
+  if (deviceToken) {
+    return { deviceToken };
+  }
+  if (password) {
+    return { password };
+  }
+  return {};
+}
+
+/**
+ * Create Agent Runner instance
  */
 export function createAgentRunner(options?: Partial<AgentRunnerOptions>): AgentRunner {
   const httpConfig = getOpenClawHttpConfig();

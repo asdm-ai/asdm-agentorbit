@@ -6,12 +6,14 @@
 
 import { OpenClawWs, OpenClawWsOptions, AgentEventPayload } from './openclaw-ws.js';
 import { EventEmitter } from 'events';
+import { getGatewayAuthConfig } from './index.js';
 
 export interface GatewayToolEventConfig {
   gatewayUrl?: string;
   reconnectInterval?: number;
   maxReconnectAttempts?: number;
   autoConnect?: boolean;
+  enabled?: boolean;
 }
 
 /**
@@ -42,9 +44,10 @@ export class GatewayToolEventService extends EventEmitter {
     super();
     this.config = {
       gatewayUrl: config.gatewayUrl || process.env.OPENCLAW_GATEWAY_WS_URL || 'ws://localhost:18789/ws',
-      reconnectInterval: config.reconnectInterval || 5000,
-      maxReconnectAttempts: config.maxReconnectAttempts || 10,
+      reconnectInterval: config.reconnectInterval || parseInt(process.env.GATEWAY_TOOL_EVENTS_RECONNECT_INTERVAL || '5000'),
+      maxReconnectAttempts: config.maxReconnectAttempts || parseInt(process.env.GATEWAY_TOOL_EVENTS_MAX_RECONNECT_ATTEMPTS || '10'),
       autoConnect: config.autoConnect !== false,
+      enabled: config.enabled ?? process.env.GATEWAY_TOOL_EVENTS_ENABLED !== 'false',
     };
   }
 
@@ -52,8 +55,14 @@ export class GatewayToolEventService extends EventEmitter {
    * Start the service and connect to Gateway
    */
   async start(): Promise<void> {
+    if (!this.config.enabled) {
+      console.log('[GatewayToolEvent] Service is disabled, skipping connection');
+      return;
+    }
+
     console.log('[GatewayToolEvent] Starting service...');
 
+    const authConfig = getGatewayAuthConfig();
     const wsOptions: OpenClawWsOptions = {
       url: this.config.gatewayUrl!,
       reconnectInterval: this.config.reconnectInterval,
@@ -64,7 +73,7 @@ export class GatewayToolEventService extends EventEmitter {
       clientVersion: '1.0.0',
       role: 'operator',
       scopes: ['operator.admin'],
-      token: process.env.OPENCLAW_GATEWAY_TOKEN, // Pass authentication token
+      ...authConfig,
     };
 
     this.openclawWs = new OpenClawWs(wsOptions);
@@ -176,6 +185,13 @@ export class GatewayToolEventService extends EventEmitter {
    */
   isConnected(): boolean {
     return this.connected && this.openclawWs?.isGatewayConnected === true;
+  }
+
+  /**
+   * Check if the service is enabled
+   */
+  isEnabled(): boolean {
+    return this.config.enabled ?? true;
   }
 
   /**

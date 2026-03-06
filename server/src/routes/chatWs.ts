@@ -9,6 +9,7 @@ import {
   ChatSendOptions,
 } from '../services/openclaw-ws.js';
 import { ToolEventFrontend } from '../services/gateway-tool-events.js';
+import { getGatewayAuthConfig } from '../services/index.js';
 
 const router: Router = Router();
 
@@ -181,6 +182,7 @@ export function initializeWebSocket(server: HTTPServer): void {
  */
 function initializeGatewayConnection(): void {
   const gatewayUrl = process.env.OPENCLAW_GATEWAY_WS_URL;
+  const gatewayEnabled = process.env.GATEWAY_TOOL_EVENTS_ENABLED !== 'false';
 
   if (!gatewayUrl) {
     const ts = new Date().toISOString();
@@ -188,17 +190,27 @@ function initializeGatewayConnection(): void {
     return;
   }
 
+  if (!gatewayEnabled) {
+    const ts = new Date().toISOString();
+    console.log(`[${ts}] [WS] Gateway tool events disabled, skipping connection`);
+    return;
+  }
+
+  const reconnectInterval = parseInt(process.env.GATEWAY_TOOL_EVENTS_RECONNECT_INTERVAL || '5000');
+  const maxReconnectAttempts = parseInt(process.env.GATEWAY_TOOL_EVENTS_MAX_RECONNECT_ATTEMPTS || '10');
+
+  const authConfig = getGatewayAuthConfig();
   const wsOptions: OpenClawWsOptions = {
     url: gatewayUrl,
-    reconnectInterval: 5000,
-    maxReconnectAttempts: 10,
+    reconnectInterval,
+    maxReconnectAttempts,
     autoConnect: false, // We'll use connectWithGateway()
     caps: ['tool-events'], // Declare tool-events capability
     clientId: 'gateway-client',
     clientVersion: '1.0.0',
     role: 'operator',
     scopes: ['operator.admin'],
-    token: process.env.OPENCLAW_GATEWAY_TOKEN,
+    ...authConfig,
   };
 
   gatewayWs = new OpenClawWs(wsOptions);

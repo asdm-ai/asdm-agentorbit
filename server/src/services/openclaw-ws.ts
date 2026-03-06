@@ -47,7 +47,10 @@ export interface OpenClawWsOptions {
   clientVersion?: string;
   role?: string;
   scopes?: string[];
-  token?: string; // Gateway authentication token
+  // Gateway authentication options (use one of these based on Gateway config)
+  token?: string;        // Gateway token (auth.token)
+  deviceToken?: string;  // Device token for paired devices (auth.deviceToken)
+  password?: string;     // Gateway password (auth.password)
 }
 
 // Gateway connect parameters
@@ -209,6 +212,23 @@ export class OpenClawWs extends EventEmitter {
   private connectSent = false;
 
   /**
+   * Build auth params for Gateway connection
+   * Priority: token > deviceToken > password
+   */
+  private buildAuthParams(): { token?: string; deviceToken?: string; password?: string } | undefined {
+    if (this.options.token) {
+      return { token: this.options.token };
+    }
+    if (this.options.deviceToken) {
+      return { deviceToken: this.options.deviceToken };
+    }
+    if (this.options.password) {
+      return { password: this.options.password };
+    }
+    return undefined;
+  }
+
+  /**
    * Send connect frame after receiving challenge
    */
   private sendConnectFrameWithChallenge(): void {
@@ -229,8 +249,8 @@ export class OpenClawWs extends EventEmitter {
       caps: this.options.caps || ['tool-events'],
       role: this.options.role || 'operator',
       scopes: this.options.scopes || ['operator.admin'],
-      // Try password first (Gateway may be configured with password auth)
-      auth: this.options.token ? { password: this.options.token } : undefined,
+      // Build auth object based on provided credentials
+      auth: this.buildAuthParams(),
     };
 
     const id = randomUUID();
