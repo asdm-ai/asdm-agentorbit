@@ -974,14 +974,14 @@ volumes:
 
 **当前阶段：** Phase 4 进行中（核心功能已完成，正在进行功能完善和优化）
 
-**总体完成度：** 约 90%
+**总体完成度：** 约 95%
 
 | 阶段                   | 完成度 | 状态        | 说明                                                                                      |
 | ---------------------- | ------ | ----------- | ----------------------------------------------------------------------------------------- |
 | Phase 1: 基础架构搭建  | 100%   | 🟢 已完成   | Monorepo、TypeScript、ESLint、Prettier、TailwindCSS 全部配置完成                          |
-| Phase 2: OpenClaw 集成 | 100%   | 🟢 已完成   | WebSocket、HTTP、认证、AgentRunner 完整实现，单元测试完成                                  |
+| Phase 2: OpenClaw 集成 | 100%   | 🟢 已完成   | WebSocket、HTTP、认证、AgentRunner 完整实现，Gateway WebSocket chat.send 集成完成         |
 | Phase 3: 核心功能开发  | 100%   | 🟢 已完成   | 前端 UI、配置页面、后端 API 路由全部完成，前端 API 调用和前后端联调完成                   |
-| Phase 4: 功能完善      | 95%    | 🟡 进行中   | 工具调用展示、附件上传、多模型切换、HTTP/WebSocket 双模通信已实现，待性能优化和主题定制     |
+| Phase 4: 功能完善      | 98%    | 🟡 进行中   | Gateway WebSocket 工具事件接收完成，HTTP/WebSocket 双模通信已实现，待性能优化和主题定制     |
 | Phase 5: 测试与部署    | 10%    | 🔴 刚启动   | 测试框架已配置，单元测试完成                                                              |
 
 **关键成果：**
@@ -1067,6 +1067,14 @@ volumes:
   - 后端模型列表 API（config.ts，9个主流模型）
   - 设置页面集成（SettingsPage.tsx，替换文本输入）
   - 聊天页面集成（ChatPage.tsx，头部快捷切换）
+- ✅ Gateway WebSocket 工具事件接收（2026-03-06 完成）：
+  - 架构改进：从 HTTP API 切换到 Gateway WebSocket `chat.send` 方法
+  - 工具事件订阅：自动注册为工具事件接收者（tool-events capability）
+  - EventEmitter 集成：修复 `onAgentToolStart/Result` 使用 EventEmitter 而非自定义 Map
+  - 增量文本发送：修复重复文本问题，只发送 delta 增量
+  - OpenClaw 配置优化：切换到 `full` tool profile 获得完整工具集
+  - 工具事件类型：`tool_call`、`tool_result`、`tool_update` 完整支持
+  - 前端转发：工具事件广播到所有 WebSocket 客户端
   - 状态管理持久化（settingsStore，LocalStorage 自动保存）
 - ✅ 服务端日志优化：
   - HTTP 请求/响应日志（index.ts，自定义中间件）
@@ -1157,7 +1165,7 @@ volumes:
 - ✅ 页面布局优化（修复滚动条问题，实现固定视口高度）
 - ✅ 服务端口配置（后端默认使用 3001 端口）
 
-### Phase 4: 功能完善（第 8-9 周） - 进度: 95%
+### Phase 4: 功能完善（第 8-9 周） - 进度: 98%
 
 - [x] 添加工具调用展示（完整实现）：
   - ✅ ToolCall 类型定义（callId、toolName、args、result、error、status、duration）
@@ -1167,6 +1175,14 @@ volumes:
   - ✅ chatService 扩展（HTTP 和 WebSocket 模式均支持工具事件）
   - ✅ Agent Runner 默认工具（get_current_time、get_date_info、calculator）
   - ✅ 测试 API 端点（/api/test/test-tool-stream）
+- [x] Gateway WebSocket 工具事件接收（2026-03-06 完成）：
+  - ✅ 架构改进：从 HTTP API 切换到 Gateway WebSocket `chat.send` 方法
+  - ✅ 工具事件订阅：自动注册为工具事件接收者（tool-events capability）
+  - ✅ EventEmitter 集成：修复 `onAgentToolStart/Result` 使用 EventEmitter
+  - ✅ 增量文本发送：修复重复文本问题，只发送 delta 增量
+  - ✅ OpenClaw 配置：切换到 `full` tool profile 获得完整工具集
+  - ✅ 工具事件类型：`tool_call`、`tool_result`、`tool_update` 完整支持
+  - ✅ 前端转发：工具事件广播到所有 WebSocket 客户端
 - [x] 添加附件上传支持（完整实现）：
   - ✅ Attachment 类型定义（id、fileName、fileType、fileSize、fileUrl、uploadStatus、progress）
   - ✅ AttachmentUpload 组件（文件选择、图片预览、大小验证）

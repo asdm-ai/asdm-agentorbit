@@ -5,7 +5,7 @@
  */
 
 export interface WebSocketMessage {
-  type: 'start' | 'token' | 'tool_call' | 'tool_result' | 'complete' | 'end' | 'error';
+  type: 'start' | 'token' | 'tool_call' | 'tool_result' | 'complete' | 'end' | 'error' | 'gateway_tool_event';
   sessionId?: string;
   content?: string;
   toolCall?: {
@@ -17,6 +17,16 @@ export interface WebSocketMessage {
     callId: string;
     toolName: string;
     result: unknown;
+  };
+  gatewayToolEvent?: {
+    type: 'tool_call' | 'tool_result' | 'tool_update';
+    runId: string;
+    toolCallId: string;
+    toolName: string;
+    args?: string;
+    result?: unknown;
+    error?: string;
+    meta?: string;
   };
   data?: {
     messageId?: string;

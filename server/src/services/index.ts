@@ -65,6 +65,7 @@ export * from './auth.js';
 export * from './openclaw-http.js';
 export * from './openclaw-ws.js';
 export * from './openclaw-client.js';
+export * from './gateway-tool-events.js';
 
 export type {
   AgentRunnerOptions,

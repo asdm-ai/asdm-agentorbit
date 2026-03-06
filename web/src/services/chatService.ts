@@ -85,6 +85,28 @@ export class ChatService {
           }
           break;
 
+        case 'gateway_tool_event':
+          // Gateway 工具事件
+          if (message.gatewayToolEvent) {
+            const toolEvent = message.gatewayToolEvent;
+            console.log('[ChatService] Gateway tool event:', toolEvent.type, toolEvent.toolName);
+
+            if (toolEvent.type === 'tool_call' && this.currentStream?.onToolCall) {
+              this.currentStream.onToolCall({
+                callId: toolEvent.toolCallId,
+                toolName: toolEvent.toolName,
+                args: toolEvent.args || '{}',
+              });
+            } else if (toolEvent.type === 'tool_result' && this.currentStream?.onToolResult) {
+              this.currentStream.onToolResult({
+                callId: toolEvent.toolCallId,
+                toolName: toolEvent.toolName,
+                result: toolEvent.result,
+              });
+            }
+          }
+          break;
+
         case 'complete':
           if (this.currentStream?.onComplete && message.data) {
             this.currentStream.onComplete(message.data);
@@ -92,13 +114,14 @@ export class ChatService {
           this.currentStream = null;
           break;
 
-        case 'error':
+        case 'error': {
           const error = new Error(message.error || 'WebSocket error');
           if (this.currentStream?.onError) {
             this.currentStream.onError(error);
           }
           this.currentStream = null;
           break;
+        }
 
         case 'end':
           this.currentStream = null;

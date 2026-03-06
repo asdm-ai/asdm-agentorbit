@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 
-const router = Router();
+const router: Router = Router();
 
 /**
  * 测试工具调用流式响应

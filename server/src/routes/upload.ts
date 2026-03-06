@@ -1,10 +1,10 @@
-import { Router, Request, Response } from 'express';
+import express, { Router, Request, Response } from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 
-const uploadRouter = Router();
+const uploadRouter: Router = Router();
 
 // 确保上传目录存在
 const uploadDir = path.join(process.cwd(), 'uploads');
@@ -14,10 +14,10 @@ if (!fs.existsSync(uploadDir)) {
 
 // 配置 multer 存储
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
+  destination: (_req, _file, cb) => {
     cb(null, uploadDir);
   },
-  filename: (req, file, cb) => {
+  filename: (_req, file, cb) => {
     const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
     const ext = path.extname(file.originalname);
     const baseName = path.basename(file.originalname, ext);
@@ -26,7 +26,7 @@ const storage = multer.diskStorage({
 });
 
 // 文件过滤器
-const fileFilter = (req: Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+const fileFilter = (_req: Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   const allowedTypes = [
     'image/jpeg',
     'image/png',
@@ -88,8 +88,8 @@ uploadRouter.post('/', upload.single('file'), async (req: Request, res: Response
 });
 
 // 静态文件服务（需要注册到 Express app 中）
-export const serveUploads = (app: any) => {
-  app.use('/uploads', (req, res, next) => {
+export const serveUploads = (app: express.Application) => {
+  app.use('/uploads', (_req: Request, res: Response, next: (err?: unknown) => void) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     next();
   }, require('express').static(uploadDir));

@@ -245,7 +245,7 @@ export const ToolCallExample: React.FC = () => {
           </div>
         ) : (
           <div>
-            {currentSession.messages.slice(-3).map((message) => (
+            {currentSession?.messages.slice(-3).map((message) => (
               <div
                 key={message.id}
                 style={{

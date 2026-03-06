@@ -1,18 +1,31 @@
 import { Router } from 'express';
 import { Server as HTTPServer } from 'http';
 import { WebSocket as WSWebSocket } from 'ws';
-import { getAgentRunner } from '../services/index.js';
+import {
+  OpenClawWs,
+  OpenClawWsOptions,
+  AgentEventPayload,
+  ChatEventPayload,
+  ChatSendOptions,
+} from '../services/openclaw-ws.js';
+import { ToolEventFrontend } from '../services/gateway-tool-events.js';
 
 const router: Router = Router();
 
-// 动态导入 WebSocket Server 以避免类型问题
+// Dynamic import for WebSocket Server
 const { Server: WSServer } = require('ws');
 
-// WebSocket 服务器实例
+// WebSocket server instance
 let wss: any | null = null;
 
-// 客户端连接管理
+// Client connection management
 const clients = new Map<WSWebSocket, { id: string; sessionId?: string }>();
+
+// Gateway WebSocket client
+let gatewayWs: OpenClawWs | null = null;
+
+// Track accumulated text per runId to send only deltas
+const runTextAccumulator = new Map<string, string>();
 
 // ==================== Types ====================
 
@@ -29,8 +42,9 @@ interface WSMessage {
 }
 
 interface WSResponse {
-  type: 'start' | 'token' | 'tool_call' | 'tool_result' | 'complete' | 'end' | 'error';
+  type: 'start' | 'token' | 'tool_call' | 'tool_result' | 'complete' | 'end' | 'error' | 'gateway_tool_event';
   sessionId?: string;
+  runId?: string;
   content?: string;
   toolCall?: {
     callId: string;
@@ -42,6 +56,7 @@ interface WSResponse {
     toolName: string;
     result: unknown;
   };
+  gatewayToolEvent?: ToolEventFrontend;
   data?: {
     messageId?: string;
     model?: string;
@@ -60,14 +75,14 @@ interface WSResponse {
 // ==================== Helper Functions ====================
 
 /**
- * 生成唯一客户端 ID
+ * Generate unique client ID
  */
 function generateClientId(): string {
   return `client-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 }
 
 /**
- * 发送消息到客户端
+ * Send message to client
  */
 function sendToClient(ws: WSWebSocket, response: WSResponse): void {
   if (ws.readyState === WSWebSocket.OPEN) {
@@ -75,22 +90,10 @@ function sendToClient(ws: WSWebSocket, response: WSResponse): void {
   }
 }
 
-/**
- * 广播消息到所有客户端（可选）
- */
-// 保留此函数以备将来使用
-// function broadcast(response: WSResponse, excludeWs?: WSWebSocket): void {
-//   clients.forEach((_, ws) => {
-//     if (ws !== excludeWs && ws.readyState === WSWebSocket.OPEN) {
-//       sendToClient(ws, response);
-//     }
-//   });
-// }
-
 // ==================== WebSocket Server Setup ====================
 
 /**
- * 初始化 WebSocket 服务器
+ * Initialize WebSocket server
  */
 export function initializeWebSocket(server: HTTPServer): void {
   if (wss) {
@@ -101,32 +104,35 @@ export function initializeWebSocket(server: HTTPServer): void {
 
   wss = new WSServer({ server, path: '/ws' });
 
-  wss.on('connection', (ws: WSWebSocket, req) => {
+  // Initialize Gateway WebSocket connection
+  initializeGatewayConnection();
+
+  wss.on('connection', (ws: WSWebSocket, req: any) => {
     const clientId = generateClientId();
-    const clientIp = req.socket.remoteAddress || 'unknown';
+    const clientIp = req?.socket?.remoteAddress || 'unknown';
     clients.set(ws, { id: clientId });
 
     const ts = new Date().toISOString();
     console.log(`[${ts}] [WS] ${clientId} connected from ${clientIp} | Total: ${clients.size}`);
 
-    // 发送欢迎消息
+    // Send welcome message
     sendToClient(ws, {
       type: 'start',
       content: 'Connected to ASDM OpenClaw Channel WebSocket',
     });
 
-    // 处理消息
+    // Handle messages
     ws.on('message', async (data: Buffer) => {
       try {
         const message: WSMessage = JSON.parse(data.toString());
 
-        // 处理心跳
+        // Handle ping
         if (message.type === 'ping') {
           sendToClient(ws, { type: 'complete', content: 'pong' });
           return;
         }
 
-        // 处理聊天消息
+        // Handle chat message
         if (message.type === 'chat' && message.data) {
           const ts = new Date().toISOString();
           console.log(`[${ts}] [WS][${clientId}] Message: ${message.data.message?.substring(0, 100)} | Session: ${message.data.sessionId || 'new'}`);
@@ -142,13 +148,13 @@ export function initializeWebSocket(server: HTTPServer): void {
       }
     });
 
-  // 处理错误
-  ws.on('error', (error: Error) => {
-    const ts = new Date().toISOString();
-    console.error(`[${ts}] [WS][${clientId}] Connection error: ${error.message}`);
-  });
+    // Handle errors
+    ws.on('error', (error: Error) => {
+      const ts = new Date().toISOString();
+      console.error(`[${ts}] [WS][${clientId}] Connection error: ${error.message}`);
+    });
 
-    // 处理关闭
+    // Handle close
     ws.on('close', (code, reason) => {
       const ts = new Date().toISOString();
       console.log(`[${ts}] [WS] ${clientId} disconnected | Code: ${code} | Reason: ${reason.toString() || 'none'} | Remaining: ${clients.size - 1}`);
@@ -171,7 +177,183 @@ export function initializeWebSocket(server: HTTPServer): void {
 }
 
 /**
- * 处理聊天消息
+ * Initialize Gateway WebSocket connection
+ */
+function initializeGatewayConnection(): void {
+  const gatewayUrl = process.env.OPENCLAW_GATEWAY_WS_URL;
+
+  if (!gatewayUrl) {
+    const ts = new Date().toISOString();
+    console.log(`[${ts}] [WS] OPENCLAW_GATEWAY_WS_URL not set, skipping Gateway connection`);
+    return;
+  }
+
+  const wsOptions: OpenClawWsOptions = {
+    url: gatewayUrl,
+    reconnectInterval: 5000,
+    maxReconnectAttempts: 10,
+    autoConnect: false, // We'll use connectWithGateway()
+    caps: ['tool-events'], // Declare tool-events capability
+    clientId: 'gateway-client',
+    clientVersion: '1.0.0',
+    role: 'operator',
+    scopes: ['operator.admin'],
+    token: process.env.OPENCLAW_GATEWAY_TOKEN,
+  };
+
+  gatewayWs = new OpenClawWs(wsOptions);
+
+  // Setup event handlers
+  gatewayWs.on('connected', () => {
+    const ts = new Date().toISOString();
+    console.log(`[${ts}] [WS][Gateway] WebSocket connected`);
+  });
+
+  gatewayWs.on('gateway_connected', (result) => {
+    const ts = new Date().toISOString();
+    console.log(`[${ts}] [WS][Gateway] Gateway connected:`, result);
+  });
+
+  gatewayWs.on('disconnected', (code, reason) => {
+    const ts = new Date().toISOString();
+    console.log(`[${ts}] [WS][Gateway] Disconnected: ${code} - ${reason}`);
+  });
+
+  gatewayWs.on('error', (error: Error) => {
+    const ts = new Date().toISOString();
+    console.error(`[${ts}] [WS][Gateway] Error:`, error.message);
+  });
+
+  // Subscribe to tool events
+  gatewayWs.onAgentToolStart((payload: AgentEventPayload) => {
+    handleToolEvent('tool_call', payload);
+  });
+
+  gatewayWs.onAgentToolUpdate((payload: AgentEventPayload) => {
+    handleToolEvent('tool_update', payload);
+  });
+
+  gatewayWs.onAgentToolResult((payload: AgentEventPayload) => {
+    handleToolEvent('tool_result', payload);
+  });
+
+  // Subscribe to chat events
+  gatewayWs.onChatEvent((payload: ChatEventPayload) => {
+    handleChatEvent(payload);
+  });
+
+  // Connect to Gateway
+  gatewayWs.connectWithGateway().catch((error: Error) => {
+    const ts = new Date().toISOString();
+    console.error(`[${ts}] [WS][Gateway] Failed to connect:`, error);
+  });
+
+  console.log('[WS] Gateway WebSocket initialized');
+}
+
+/**
+ * Handle tool event from Gateway
+ */
+function handleToolEvent(type: 'tool_call' | 'tool_result' | 'tool_update', payload: AgentEventPayload): void {
+  const ts = new Date().toISOString();
+  console.log(`[${ts}] [WS][Gateway] Tool event: ${type} - ${payload.data.name}`);
+
+  const toolEvent: ToolEventFrontend = {
+    type,
+    runId: payload.runId,
+    toolCallId: payload.data.toolCallId,
+    toolName: payload.data.name,
+    meta: payload.data.meta,
+  };
+
+  if (payload.data.args) {
+    toolEvent.args = JSON.stringify(payload.data.args);
+  }
+
+  if (payload.data.result !== undefined) {
+    toolEvent.result = payload.data.result;
+  }
+
+  if (payload.data.isError) {
+    toolEvent.error = 'Tool execution failed';
+    if (typeof payload.data.result === 'string') {
+      toolEvent.error = payload.data.result;
+    }
+  }
+
+  // Broadcast to all connected clients
+  const response: WSResponse = {
+    type: 'gateway_tool_event',
+    runId: payload.runId,
+    gatewayToolEvent: toolEvent,
+  };
+
+  clients.forEach((_, ws) => {
+    sendToClient(ws, response);
+  });
+}
+
+/**
+ * Handle chat event from Gateway
+ */
+function handleChatEvent(payload: ChatEventPayload): void {
+  const ts = new Date().toISOString();
+  console.log(`[${ts}] [WS][Gateway] Chat event: ${payload.state} - runId: ${payload.runId}`);
+
+  // Broadcast to all connected clients
+  if (payload.state === 'delta' && payload.message?.content) {
+    const fullText = payload.message.content.map(c => c.text).join('');
+    // Get previously sent text for this runId
+    const previousText = runTextAccumulator.get(payload.runId) || '';
+    // Calculate delta (only new text)
+    const delta = fullText.slice(previousText.length);
+
+    // Update accumulator
+    runTextAccumulator.set(payload.runId, fullText);
+
+    // Send only the delta
+    if (delta) {
+      clients.forEach((_, ws) => {
+        sendToClient(ws, {
+          type: 'token',
+          runId: payload.runId,
+          sessionId: payload.sessionKey,
+          content: delta,
+        });
+      });
+    }
+  } else if (payload.state === 'final') {
+    // Clear accumulator for this run
+    runTextAccumulator.delete(payload.runId);
+
+    clients.forEach((_, ws) => {
+      sendToClient(ws, {
+        type: 'complete',
+        runId: payload.runId,
+        sessionId: payload.sessionKey,
+        data: {
+          finishReason: payload.stopReason || 'stop',
+          duration: 0,
+        },
+      });
+      sendToClient(ws, { type: 'end' });
+    });
+  } else if (payload.state === 'error') {
+    // Clear accumulator for this run
+    runTextAccumulator.delete(payload.runId);
+
+    clients.forEach((_, ws) => {
+      sendToClient(ws, {
+        type: 'error',
+        runId: payload.runId,
+        error: payload.errorMessage || 'Unknown error',
+      });
+    });
+  }
+}
+
+/**
+ * Handle chat message from client
  */
 async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Promise<void> {
   const startTime = Date.now();
@@ -183,9 +365,9 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
     return;
   }
 
-  const { message, sessionId, model, temperature, maxTokens, systemPrompt } = data;
+  const { message, sessionId } = data;
 
-  // 验证必填字段
+  // Validate required fields
   if (!message || typeof message !== 'string') {
     sendToClient(ws, { type: 'error', error: 'Message is required and must be a string' });
     return;
@@ -196,97 +378,42 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
     return;
   }
 
+  // Check Gateway connection
+  if (!gatewayWs || !gatewayWs.isGatewayConnected) {
+    sendToClient(ws, { type: 'error', error: 'Gateway not connected' });
+    return;
+  }
+
   try {
-    const agentRunner = getAgentRunner();
+    const timestamp = new Date().toISOString();
+    console.log(`[${timestamp}] [WS][${clientId}] Processing | Session: ${sessionId || 'main'}`);
 
-    const modelDisplay = model === 'default' ? `${model} (default)` : model || 'default (default)';
-    let ts = new Date().toISOString();
-    console.log(`[${ts}] [WS][${clientId}] Processing | Model: ${modelDisplay} | Session: ${sessionId || 'new'}`);
-
-    // 发送开始事件
+    // Send start event
     sendToClient(ws, { type: 'start', sessionId });
 
-    let tokenCount = 0;
-    let toolCallCount = 0;
+    // Send chat.send request via Gateway WebSocket
+    const chatOptions: ChatSendOptions = {
+      sessionKey: sessionId || 'main',
+      message,
+      idempotencyKey: `channel-${clientId}-${Date.now()}`,
+      timeoutMs: 60000,
+    };
 
-    // 运行流式 Agent
-    const result = await agentRunner.runStream(
-      {
-        message,
-        sessionId,
-        model,
-        temperature,
-        maxTokens: maxTokens,
-        systemPrompt,
-        stream: true,
-        onToken: (token) => {
-          tokenCount++;
-          // 每 100 个 token 打印一次日志（避免日志过多）
-          if (tokenCount % 100 === 0) {
-            ts = new Date().toISOString();
-            console.log(`[${ts}] [WS][${clientId}] Streaming tokens: ${tokenCount}`);
-          }
-          // 发送 token 事件
-          sendToClient(ws, { type: 'token', content: token });
-        },
-        onToolCall: (toolCall, _context) => {
-          toolCallCount++;
-          ts = new Date().toISOString();
-          console.log(`[${ts}] [WS][${clientId}] Tool: ${toolCall.function.name}(${toolCall.function.arguments.substring(0, 100)})`);
-          // 发送工具调用事件
-          sendToClient(ws, {
-            type: 'tool_call',
-            toolCall: {
-              callId: toolCall.id,
-              toolName: toolCall.function.name,
-              args: toolCall.function.arguments,
-            },
-          });
-        },
-        onToolResult: (toolResult, _context) => {
-          const resultStr = typeof toolResult.result === 'string'
-            ? toolResult.result
-            : JSON.stringify(toolResult.result);
-          console.log(`[WS][${clientId}] Tool result: ${resultStr.substring(0, 100)}`);
-          // 发送工具结果事件
-          sendToClient(ws, {
-            type: 'tool_result',
-            result: {
-              callId: toolResult.callId,
-              toolName: toolResult.toolName,
-              result: toolResult.result,
-            },
-          });
-        },
-      }
-    );
+    const response = await gatewayWs.chatSend(chatOptions);
 
     const duration = Date.now() - startTime;
+    const completeTs = new Date().toISOString();
+    console.log(`[${completeTs}] [WS][${clientId}] Chat started | runId: ${response.runId} | Status: ${response.status} | Duration: ${duration}ms`);
 
-    ts = new Date().toISOString();
-    console.log(`[${ts}] [WS][${clientId}] Complete | Tokens: ${result.usage?.totalTokens || 'N/A'} | Tools: ${toolCallCount} | Duration: ${duration}ms`);
+    // Store runId for client (for event routing)
+    client.sessionId = sessionId;
 
-    // 发送完成事件
-    sendToClient(ws, {
-      type: 'complete',
-      data: {
-        messageId: result.messageId,
-        model: result.model,
-        toolCalls: result.toolCalls,
-        usage: result.usage,
-        finishReason: result.finishReason || 'stop',
-        duration: result.duration,
-      },
-    });
-
-    // 发送结束事件
-    sendToClient(ws, { type: 'end' });
   } catch (error) {
     const duration = Date.now() - startTime;
-    ts = new Date().toISOString();
-    console.error(`[${ts}] [WS][${clientId}] Failed: ${error instanceof Error ? error.message : 'Unknown'} | Duration: ${duration}ms`);
+    const errorTs = new Date().toISOString();
+    console.error(`[${errorTs}] [WS][${clientId}] Failed: ${error instanceof Error ? error.message : 'Unknown'} | Duration: ${duration}ms`);
 
-    // 发送错误事件
+    // Send error event
     sendToClient(ws, {
       type: 'error',
       error: error instanceof Error ? error.message : 'Failed to process chat message',
@@ -295,11 +422,12 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
 }
 
 /**
- * 获取连接统计
+ * Get connection statistics
  */
 export function getConnectionStats(): {
   totalClients: number;
   connectedClients: number;
+  gatewayConnected: boolean;
 } {
   let connectedClients = 0;
   clients.forEach((_, ws) => {
@@ -311,11 +439,12 @@ export function getConnectionStats(): {
   return {
     totalClients: clients.size,
     connectedClients,
+    gatewayConnected: gatewayWs?.isGatewayConnected ?? false,
   };
 }
 
 /**
- * 关闭所有连接
+ * Close all connections
  */
 export function closeAllConnections(): void {
   if (wss) {
@@ -325,6 +454,11 @@ export function closeAllConnections(): void {
       }
     });
     clients.clear();
+  }
+
+  if (gatewayWs) {
+    gatewayWs.close();
+    gatewayWs = null;
   }
 }
 

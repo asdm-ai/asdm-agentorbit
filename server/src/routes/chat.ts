@@ -79,20 +79,11 @@ interface ErrorResponse {
  */
 router.post('/send', async (req: Request, res: Response) => {
   try {
-    const { message, sessionId, model, temperature, maxTokens, systemPrompt, attachments }: SendMessageRequest =
+    const { message, sessionId, model, temperature, maxTokens, systemPrompt, attachments: _attachments }: SendMessageRequest =
       req.body;
 
     const timestamp = new Date().toISOString();
     console.log(`[${timestamp}] [HTTP] Message: ${message?.substring(0, 100)} | Session: ${sessionId || 'new'} | Model: ${model || 'default'}`);
-
-    // 处理附件信息
-    let enhancedMessage = message;
-    if (attachments && attachments.length > 0) {
-      const attachmentInfo = attachments.map((a) =>
-        `\n[附件: ${a.fileName} (${a.fileType})]\n文件大小: ${(a.fileSize / 1024).toFixed(1)}KB\n`
-      );
-      enhancedMessage = `${message}\n\n${attachmentInfo.join('')}`;
-    }
 
     // 验证必填字段
     if (!message || typeof message !== 'string') {
@@ -155,11 +146,10 @@ router.post('/send', async (req: Request, res: Response) => {
  * POST /chat/stream - 流式发送消息
  */
 router.post('/stream', async (req: Request, res: Response) => {
+  let ts = new Date().toISOString();
   try {
     const { message, sessionId, model, temperature, maxTokens, systemPrompt, attachments }: StreamMessageRequest =
       req.body;
-
-    let ts = new Date().toISOString();
     console.log(`[${ts}] [HTTP Stream] Message: ${message?.substring(0, 100)} | Session: ${sessionId || 'new'} | Model: ${model || 'default'}`);
 
     // 处理附件信息
