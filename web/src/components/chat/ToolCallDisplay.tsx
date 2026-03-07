@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { ToolCall } from '../../types/chat';
+import { BoltIcon, CheckLineIcon, CloseLineIcon, LoaderIcon, ChevronDownIcon, ChevronUpIcon } from '../../icons';
 
 export interface ToolCallDisplayProps {
   toolCalls: ToolCall[];
@@ -27,129 +28,103 @@ export const ToolCallDisplay: React.FC<ToolCallDisplayProps> = ({ toolCalls }) =
   const getStatusIcon = (status?: ToolCall['status']) => {
     switch (status) {
       case 'pending':
-        return '⏳';
+        return <LoaderIcon className="w-3.5 h-3.5 animate-spin text-amber-500" />;
       case 'running':
-        return '🔄';
+        return <LoaderIcon className="w-3.5 h-3.5 animate-spin text-blue-500" />;
       case 'success':
-        return '✅';
+        return <CheckLineIcon className="w-3.5 h-3.5 text-emerald-500" />;
       case 'error':
-        return '❌';
+        return <CloseLineIcon className="w-3.5 h-3.5 text-red-500" />;
       default:
-        return '⚡';
+        return <BoltIcon className="w-3.5 h-3.5 text-gray-400" />;
     }
   };
 
-  const getStatusColor = (status?: ToolCall['status']) => {
+  const getStatusBorderColor = (status?: ToolCall['status']) => {
     switch (status) {
       case 'pending':
-        return '#f59e0b';
+        return 'border-amber-200 dark:border-amber-800/50';
       case 'running':
-        return '#3b82f6';
+        return 'border-blue-200 dark:border-blue-800/50';
       case 'success':
-        return '#10b981';
+        return 'border-emerald-200 dark:border-emerald-800/50';
       case 'error':
-        return '#ef4444';
+        return 'border-red-200 dark:border-red-800/50';
       default:
-        return '#6b7280';
+        return 'border-gray-200 dark:border-gray-700';
+    }
+  };
+
+  const getStatusTextColor = (status?: ToolCall['status']) => {
+    switch (status) {
+      case 'pending':
+        return 'text-amber-600 dark:text-amber-400';
+      case 'running':
+        return 'text-blue-600 dark:text-blue-400';
+      case 'success':
+        return 'text-emerald-600 dark:text-emerald-400';
+      case 'error':
+        return 'text-red-600 dark:text-red-400';
+      default:
+        return 'text-gray-500 dark:text-gray-400';
     }
   };
 
   return (
-    <div className="tool-calls-container" style={{ marginTop: '1rem', borderTop: '1px solid #e5e7eb', paddingTop: '1rem' }}>
-      <div style={{ fontSize: '0.75rem', fontWeight: 'bold', marginBottom: '0.75rem', color: '#6b7280' }}>
-        工具调用 ({toolCalls.length})
+    <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-800">
+      <div className="flex items-center gap-1.5 mb-2">
+        <BoltIcon className="w-3.5 h-3.5 text-gray-400" />
+        <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
+          工具调用 ({toolCalls.length})
+        </span>
       </div>
-      <div className="tool-calls-list">
+      <div className="space-y-2">
         {toolCalls.map((toolCall) => (
           <div
             key={toolCall.callId}
-            className="tool-call-item"
-            style={{
-              marginBottom: '0.75rem',
-              padding: '0.75rem',
-              backgroundColor: '#f9fafb',
-              borderRadius: '0.5rem',
-              border: `1px solid ${getStatusColor(toolCall.status)}`,
-              transition: 'all 0.2s',
-            }}
+            className={`border bg-gray-50/50 dark:bg-gray-800/30 ${getStatusBorderColor(toolCall.status)}`}
           >
             {/* Header */}
             <div
-              className="tool-call-header"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                cursor: 'pointer',
-                marginBottom: expandedCalls.has(toolCall.callId) ? '0.75rem' : 0,
-              }}
+              className="flex items-center justify-between px-3 py-2 cursor-pointer hover:bg-gray-100/50 dark:hover:bg-gray-700/30 transition-colors"
               onClick={() => toggleExpand(toolCall.callId)}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span style={{ fontSize: '1rem' }}>{getStatusIcon(toolCall.status)}</span>
-                <span style={{ fontWeight: '600', fontSize: '0.875rem', color: '#1f2937' }}>
+              <div className="flex items-center gap-2">
+                {getStatusIcon(toolCall.status)}
+                <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
                   {toolCall.toolName}
                 </span>
-                <span
-                  style={{
-                    fontSize: '0.75rem',
-                    padding: '0.125rem 0.5rem',
-                    borderRadius: '0.25rem',
-                    backgroundColor: getStatusColor(toolCall.status),
-                    color: 'white',
-                    fontWeight: '500',
-                  }}
-                >
+                <span className={`text-[10px] px-1.5 py-0.5 font-medium ${getStatusTextColor(toolCall.status)}`}>
                   {toolCall.status || 'unknown'}
                 </span>
               </div>
-              <span style={{ fontSize: '0.75rem', color: '#9ca3af' }}>
-                {expandedCalls.has(toolCall.callId) ? '▼' : '▶'}
-              </span>
+              {expandedCalls.has(toolCall.callId) ? (
+                <ChevronUpIcon className="w-3.5 h-3.5 text-gray-400" />
+              ) : (
+                <ChevronDownIcon className="w-3.5 h-3.5 text-gray-400" />
+              )}
             </div>
 
             {/* Details */}
             {expandedCalls.has(toolCall.callId) && (
-              <div className="tool-call-details">
+              <div className="px-3 pb-2 space-y-2">
                 {/* Arguments */}
-                <div style={{ marginBottom: '0.75rem' }}>
-                  <div style={{ fontSize: '0.75rem', fontWeight: 'bold', color: '#6b7280', marginBottom: '0.25rem' }}>
-                    参数:
+                <div>
+                  <div className="text-[10px] font-medium text-gray-400 dark:text-gray-500 mb-1">
+                    参数
                   </div>
-                  <pre
-                    style={{
-                      padding: '0.5rem',
-                      backgroundColor: '#ffffff',
-                      border: '1px solid #e5e7eb',
-                      borderRadius: '0.375rem',
-                      fontSize: '0.75rem',
-                      overflow: 'auto',
-                      maxHeight: '200px',
-                      color: '#374151',
-                    }}
-                  >
+                  <pre className="text-[11px] text-gray-600 dark:text-gray-400 bg-white dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 p-2 overflow-auto max-h-32">
                     {toolCall.args || '{}'}
                   </pre>
                 </div>
 
                 {/* Result */}
                 {toolCall.status === 'success' && toolCall.result !== undefined && (
-                  <div style={{ marginBottom: toolCall.duration !== undefined ? '0.75rem' : 0 }}>
-                    <div style={{ fontSize: '0.75rem', fontWeight: 'bold', color: '#6b7280', marginBottom: '0.25rem' }}>
-                      结果:
+                  <div>
+                    <div className="text-[10px] font-medium text-gray-400 dark:text-gray-500 mb-1">
+                      结果
                     </div>
-                    <pre
-                      style={{
-                        padding: '0.5rem',
-                        backgroundColor: '#ffffff',
-                        border: '1px solid #e5e7eb',
-                        borderRadius: '0.375rem',
-                        fontSize: '0.75rem',
-                        overflow: 'auto',
-                        maxHeight: '200px',
-                        color: '#374151',
-                      }}
-                    >
+                    <pre className="text-[11px] text-gray-600 dark:text-gray-400 bg-white dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 p-2 overflow-auto max-h-32">
                       {typeof toolCall.result === 'string'
                         ? toolCall.result
                         : JSON.stringify(toolCall.result, null, 2)}
@@ -159,20 +134,11 @@ export const ToolCallDisplay: React.FC<ToolCallDisplayProps> = ({ toolCalls }) =
 
                 {/* Error */}
                 {toolCall.status === 'error' && toolCall.error && (
-                  <div style={{ marginBottom: toolCall.duration !== undefined ? '0.75rem' : 0 }}>
-                    <div style={{ fontSize: '0.75rem', fontWeight: 'bold', color: '#6b7280', marginBottom: '0.25rem' }}>
-                      错误:
+                  <div>
+                    <div className="text-[10px] font-medium text-red-400 dark:text-red-500 mb-1">
+                      错误
                     </div>
-                    <div
-                      style={{
-                        padding: '0.5rem',
-                        backgroundColor: '#fee2e2',
-                        border: '1px solid #fecaca',
-                        borderRadius: '0.375rem',
-                        fontSize: '0.75rem',
-                        color: '#dc2626',
-                      }}
-                    >
+                    <div className="text-[11px] text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50 p-2">
                       {toolCall.error}
                     </div>
                   </div>
@@ -180,7 +146,7 @@ export const ToolCallDisplay: React.FC<ToolCallDisplayProps> = ({ toolCalls }) =
 
                 {/* Duration */}
                 {toolCall.duration !== undefined && (
-                  <div style={{ fontSize: '0.75rem', color: '#6b7280' }}>
+                  <div className="text-[10px] text-gray-400 dark:text-gray-500">
                     耗时: {(toolCall.duration / 1000).toFixed(2)}s
                   </div>
                 )}

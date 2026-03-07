@@ -14,7 +14,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
 
   return (
     <div className={`py-4 ${isUser ? 'bg-slate-100 dark:bg-slate-800/50' : ''}`}>
-      <div className={`flex gap-4 max-w-3xl mx-auto px-4 ${isUser ? 'flex-row-reverse justify-end' : ''}`}>
+      <div className={`flex gap-4 max-w-4xl mx-auto px-4 ${isUser ? 'flex-row-reverse justify-end' : ''}`}>
         {/* Avatar */}
         <div className="flex-shrink-0">
           {isUser ? (

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import type { Message } from '../../types/chat';
 import { MessageItem } from './MessageItem';
 import { ChatIcon } from '../../icons';
@@ -10,15 +10,74 @@ export interface MessageListProps {
 export const MessageList: React.FC<MessageListProps> = ({ messages }) => {
   const listRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [shouldAutoScroll, setShouldAutoScroll] = useState(true);
+  const isUserScrollingRef = useRef(false);
+
+  // 检测是否滚动到底部
+  const isScrolledToBottom = useCallback(() => {
+    const list = listRef.current;
+    if (!list) return true;
+    
+    const threshold = 100; // 距离底部的阈值（像素）
+    return list.scrollHeight - list.scrollTop - list.clientHeight < threshold;
+  }, []);
 
   // 自动滚动到底部
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  };
+  const scrollToBottom = useCallback((force = false) => {
+    if (force || shouldAutoScroll) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [shouldAutoScroll]);
 
+  // 处理滚动事件
+  const handleScroll = useCallback(() => {
+    const isAtBottom = isScrolledToBottom();
+    
+    if (isAtBottom) {
+      // 用户滚动到底部，恢复自动滚动
+      setShouldAutoScroll(true);
+    } else if (!isUserScrollingRef.current) {
+      // 用户手动滚动（非到底部），停止自动滚动
+      setShouldAutoScroll(false);
+    }
+  }, [isScrolledToBottom]);
+
+  // 处理鼠标按下
+  const handleMouseDown = useCallback(() => {
+    isUserScrollingRef.current = true;
+  }, []);
+
+  // 处理鼠标抬起
+  const handleMouseUp = useCallback(() => {
+    isUserScrollingRef.current = false;
+    // 鼠标释放后检查是否在底部
+    if (isScrolledToBottom()) {
+      setShouldAutoScroll(true);
+    }
+  }, [isScrolledToBottom]);
+
+  // 处理鼠标离开
+  const handleMouseLeave = useCallback(() => {
+    isUserScrollingRef.current = false;
+  }, []);
+
+  // 处理滚轮事件
+  const handleWheel = useCallback(() => {
+    // 滚轮滚动时检查位置
+    if (!isScrolledToBottom()) {
+      setShouldAutoScroll(false);
+    }
+  }, [isScrolledToBottom]);
+
+  // 消息更新时滚动
   useEffect(() => {
     scrollToBottom();
-  }, [messages]);
+  }, [messages, scrollToBottom]);
+
+  // 初始化时滚动到底部
+  useEffect(() => {
+    scrollToBottom(true);
+  }, []);
 
   if (messages.length === 0) {
     return (
@@ -44,6 +103,11 @@ export const MessageList: React.FC<MessageListProps> = ({ messages }) => {
     <div
       ref={listRef}
       className="flex-1 overflow-y-auto"
+      onScroll={handleScroll}
+      onMouseDown={handleMouseDown}
+      onMouseUp={handleMouseUp}
+      onMouseLeave={handleMouseLeave}
+      onWheel={handleWheel}
     >
       {messages.map((message) => (
         <MessageItem key={message.id} message={message} />
