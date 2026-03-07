@@ -117,11 +117,26 @@ export const useChat = () => {
                   if (event.sessionId) {
                     updateCurrentSessionId(event.sessionId);
                   }
+                  // 重置内容累加器，确保新消息从头开始
+                  currentContent = '';
+                  console.log('[useChat] Start event received, resetting content accumulator');
                   break;
 
                 case 'token':
                   // Token 事件
                   if (event.content) {
+                    // 安全检查：防止重复累加
+                    if (currentContent === '' && event.content.length > 0) {
+                      console.log('[useChat] First token received, starting accumulation');
+                    }
+                    
+                    console.log('[useChat] Token received:', {
+                      content: event.content,
+                      currentLength: currentContent.length,
+                      newLength: (currentContent + event.content).length,
+                      preview: event.content.substring(0, 20),
+                    });
+                    
                     currentContent += event.content;
                     updateMessage(assistantMessageId, {
                       content: currentContent,

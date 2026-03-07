@@ -64,6 +64,11 @@ export class ChatService {
     this.wsClient.onMessage((message: WebSocketMessage) => {
       // 根据消息类型处理
       switch (message.type) {
+        case 'connected':
+          // WebSocket 连接建立的欢迎消息
+          console.log('[ChatService] Connected:', message.content);
+          break;
+
         case 'token':
           // 通知当前活跃的流式响应
           if (this.currentStream?.onToken && message.content) {
@@ -301,8 +306,8 @@ export class ChatService {
 
       this.streamMessageWithCallback(request, callbacks);
 
-      // 发送开始事件
-      yield { type: 'start', sessionId: request.sessionId };
+      // 注意：不在这里发送 start 事件，因为 server 端会发送
+      // start 事件会在 WebSocket 消息流中自动到达
 
       // 生成事件
       while (!isComplete || events.length > 0) {

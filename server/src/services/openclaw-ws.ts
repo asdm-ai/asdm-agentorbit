@@ -339,7 +339,23 @@ export class OpenClawWs extends EventEmitter {
    */
   private handleMessage(data: string): void {
     try {
-      console.log('[OpenClawWs] Received message [WS]:', data.substring(0, 500));
+      // Smart logging: truncate long messages but indicate truncation
+      const maxLogLength = 1000;
+      if (data.length <= maxLogLength) {
+        console.log('[OpenClawWs] Received message [WS]:', data);
+      } else {
+        // For long messages (like health events), log a summary
+        try {
+          const parsed = JSON.parse(data);
+          if (parsed.type === 'event' && parsed.event === 'health') {
+            console.log('[OpenClawWs] Received message [WS]: health event, length:', data.length);
+          } else {
+            console.log('[OpenClawWs] Received message [WS]:', data.substring(0, maxLogLength), `... (${data.length} chars total)`);
+          }
+        } catch {
+          console.log('[OpenClawWs] Received message [WS]:', data.substring(0, maxLogLength), `... (${data.length} chars total)`);
+        }
+      }
       const parsed = JSON.parse(data);
 
       // Handle Gateway event frame format: {"type":"event","event":"...","payload":{...}}

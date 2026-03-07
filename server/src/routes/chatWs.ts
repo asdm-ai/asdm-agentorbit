@@ -20,13 +20,16 @@ const { Server: WSServer } = require('ws');
 let wss: any | null = null;
 
 // Client connection management
-const clients = new Map<WSWebSocket, { id: string; sessionId?: string }>();
+const clients = new Map<WSWebSocket, { id: string; sessionId?: string; currentRunId?: string }>();
 
 // Gateway WebSocket client
 let gatewayWs: OpenClawWs | null = null;
 
 // Track accumulated text per runId to send only deltas
 const runTextAccumulator = new Map<string, string>();
+
+// Track which client initiated each run (runId -> WebSocket mapping)
+const runToClient = new Map<string, WSWebSocket>();
 
 // ==================== Types ====================
 
@@ -87,7 +90,13 @@ function generateClientId(): string {
  */
 function sendToClient(ws: WSWebSocket, response: WSResponse): void {
   if (ws.readyState === WSWebSocket.OPEN) {
-    ws.send(JSON.stringify(response));
+    const message = JSON.stringify(response);
+    // Only log token messages to avoid noise
+    if (response.type === 'token') {
+      const ts = new Date().toISOString();
+      console.log(`[${ts}] [WS] Sending to client | type: ${response.type} | runId: ${response.runId} | content: "${response.content}"`);
+    }
+    ws.send(message);
   }
 }
 
@@ -116,9 +125,9 @@ export function initializeWebSocket(server: HTTPServer): void {
     const ts = new Date().toISOString();
     console.log(`[${ts}] [WS] ${clientId} connected from ${clientIp} | Total: ${clients.size}`);
 
-    // Send welcome message
+    // Send welcome message (use 'connected' type to avoid confusion with chat 'start')
     sendToClient(ws, {
-      type: 'start',
+      type: 'connected',
       content: 'Connected to ASDM OpenClaw Channel WebSocket',
     });
 
@@ -159,7 +168,26 @@ export function initializeWebSocket(server: HTTPServer): void {
     ws.on('close', (code, reason) => {
       const ts = new Date().toISOString();
       console.log(`[${ts}] [WS] ${clientId} disconnected | Code: ${code} | Reason: ${reason.toString() || 'none'} | Remaining: ${clients.size - 1}`);
+      
+      // Get client info before deleting
+      const client = clients.get(ws);
+      
+      // Clean up runId mappings for this client
+      if (client?.currentRunId) {
+        runToClient.delete(client.currentRunId);
+        runTextAccumulator.delete(client.currentRunId);
+      }
+      
+      // Clean up client
       clients.delete(ws);
+      
+      // Clean up any other runId mappings pointing to this ws
+      runToClient.forEach((clientWs, runId) => {
+        if (clientWs === ws) {
+          runToClient.delete(runId);
+          runTextAccumulator.delete(runId);
+        }
+      });
     });
   });
 
@@ -268,7 +296,23 @@ function initializeGatewayConnection(): void {
  */
 function handleToolEvent(type: 'tool_call' | 'tool_result' | 'tool_update', payload: AgentEventPayload): void {
   const ts = new Date().toISOString();
-  console.log(`[${ts}] [WS][Gateway] Tool event: ${type} - ${payload.data.name}`);
+  console.log(`[${ts}] [WS][Gateway] Tool event: ${type} - ${payload.data.name} - runId: ${payload.runId}`);
+
+  // Get the client WebSocket that initiated this run
+  const targetClient = runToClient.get(payload.runId);
+
+  if (!targetClient) {
+    console.warn(`[${ts}] [WS][Gateway] No client found for tool event runId: ${payload.runId}, skipping`);
+    console.warn(`[${ts}] [WS][Gateway] Active runIds:`, Array.from(runToClient.keys()));
+    return;
+  }
+
+  // Verify the client is still connected
+  if (targetClient.readyState !== WSWebSocket.OPEN) {
+    console.warn(`[${ts}] [WS][Gateway] Target client not connected for runId: ${payload.runId}, cleaning up`);
+    runToClient.delete(payload.runId);
+    return;
+  }
 
   const toolEvent: ToolEventFrontend = {
     type,
@@ -293,16 +337,15 @@ function handleToolEvent(type: 'tool_call' | 'tool_result' | 'tool_update', payl
     }
   }
 
-  // Broadcast to all connected clients
+  // Send only to the target client that initiated this run
   const response: WSResponse = {
     type: 'gateway_tool_event',
     runId: payload.runId,
     gatewayToolEvent: toolEvent,
   };
 
-  clients.forEach((_, ws) => {
-    sendToClient(ws, response);
-  });
+  console.log(`[${ts}] [WS][Gateway] Sending tool event to target client | runId: ${payload.runId} | tool: ${payload.data.name}`);
+  sendToClient(targetClient, response);
 }
 
 /**
@@ -312,7 +355,15 @@ function handleChatEvent(payload: ChatEventPayload): void {
   const ts = new Date().toISOString();
   console.log(`[${ts}] [WS][Gateway] Chat event: ${payload.state} - runId: ${payload.runId}`);
 
-  // Broadcast to all connected clients
+  // Get the client WebSocket that initiated this run
+  const targetClient = runToClient.get(payload.runId);
+
+  if (!targetClient) {
+    console.warn(`[${ts}] [WS][Gateway] No client found for runId: ${payload.runId}, skipping event`);
+    return;
+  }
+
+  // Send to only the target client
   if (payload.state === 'delta' && payload.message?.content) {
     const fullText = payload.message.content.map(c => c.text).join('');
     // Get previously sent text for this runId
@@ -320,46 +371,69 @@ function handleChatEvent(payload: ChatEventPayload): void {
     // Calculate delta (only new text)
     const delta = fullText.slice(previousText.length);
 
+    // Debug logging
+    console.log(`[${ts}] [WS][Gateway] Delta debug - runId: ${payload.runId}`);
+    console.log(`  - Accumulator initialized: ${runTextAccumulator.has(payload.runId)}`);
+    console.log(`  - fullText (${fullText.length} chars): "${fullText.substring(0, 50)}${fullText.length > 50 ? '...' : ''}"`);
+    console.log(`  - previousText (${previousText.length} chars): "${previousText.substring(0, 50)}${previousText.length > 50 ? '...' : ''}"`);
+    console.log(`  - delta (${delta.length} chars): "${delta.substring(0, 50)}${delta.length > 50 ? '...' : ''}"`);
+
+    // Safety check: if previousText is longer than fullText, reset accumulator
+    // This shouldn't happen, but indicates a potential issue
+    if (previousText.length > fullText.length) {
+      console.warn(`[${ts}] [WS][Gateway] WARNING: previousText longer than fullText, resetting accumulator`);
+      runTextAccumulator.set(payload.runId, fullText);
+      // Send full text as delta
+      sendToClient(targetClient, {
+        type: 'token',
+        runId: payload.runId,
+        sessionId: payload.sessionKey,
+        content: fullText,
+      });
+      return;
+    }
+
     // Update accumulator
     runTextAccumulator.set(payload.runId, fullText);
 
-    // Send only the delta
+    // Send only the delta to target client
     if (delta) {
-      clients.forEach((_, ws) => {
-        sendToClient(ws, {
-          type: 'token',
-          runId: payload.runId,
-          sessionId: payload.sessionKey,
-          content: delta,
-        });
+      const sendTs = new Date().toISOString();
+      console.log(`[${sendTs}] [WS][Gateway] Sending token to 1 client | runId: ${payload.runId} | delta: "${delta}"`);
+      sendToClient(targetClient, {
+        type: 'token',
+        runId: payload.runId,
+        sessionId: payload.sessionKey,
+        content: delta,
       });
     }
   } else if (payload.state === 'final') {
     // Clear accumulator for this run
-    runTextAccumulator.delete(payload.runId);
+    const wasDeleted = runTextAccumulator.delete(payload.runId);
+    // Clear runId to client mapping
+    runToClient.delete(payload.runId);
+    console.log(`[${ts}] [WS][Gateway] Final - runId: ${payload.runId} | Accumulator deleted: ${wasDeleted}`);
 
-    clients.forEach((_, ws) => {
-      sendToClient(ws, {
-        type: 'complete',
-        runId: payload.runId,
-        sessionId: payload.sessionKey,
-        data: {
-          finishReason: payload.stopReason || 'stop',
-          duration: 0,
-        },
-      });
-      sendToClient(ws, { type: 'end' });
+    sendToClient(targetClient, {
+      type: 'complete',
+      runId: payload.runId,
+      sessionId: payload.sessionKey,
+      data: {
+        finishReason: payload.stopReason || 'stop',
+        duration: 0,
+      },
     });
+    sendToClient(targetClient, { type: 'end' });
   } else if (payload.state === 'error') {
     // Clear accumulator for this run
     runTextAccumulator.delete(payload.runId);
+    // Clear runId to client mapping
+    runToClient.delete(payload.runId);
 
-    clients.forEach((_, ws) => {
-      sendToClient(ws, {
-        type: 'error',
-        runId: payload.runId,
-        error: payload.errorMessage || 'Unknown error',
-      });
+    sendToClient(targetClient, {
+      type: 'error',
+      runId: payload.runId,
+      error: payload.errorMessage || 'Unknown error',
     });
   }
 }
@@ -400,25 +474,51 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
     const timestamp = new Date().toISOString();
     console.log(`[${timestamp}] [WS][${clientId}] Processing | Session: ${sessionId || 'main'}`);
 
-    // Send start event
-    sendToClient(ws, { type: 'start', sessionId });
+    // Generate idempotencyKey (this will become the runId)
+    const idempotencyKey = `channel-${clientId}-${Date.now()}`;
+
+    // Pre-establish runId to client mapping BEFORE sending request
+    // This ensures tool events arriving during request can be routed correctly
+    runToClient.set(idempotencyKey, ws);
+
+    console.log(`[${timestamp}] [WS][${clientId}] Pre-mapped runId: ${idempotencyKey} | Active runs: ${runToClient.size}`);
 
     // Send chat.send request via Gateway WebSocket
     const chatOptions: ChatSendOptions = {
       sessionKey: sessionId || 'main',
       message,
-      idempotencyKey: `channel-${clientId}-${Date.now()}`,
+      idempotencyKey,
       timeoutMs: 60000,
     };
 
     const response = await gatewayWs.chatSend(chatOptions);
 
+    // Verify the runId matches our idempotencyKey
+    const runId = response.runId;
+
+    if (runId !== idempotencyKey) {
+      console.warn(`[${timestamp}] [WS][${clientId}] WARNING: runId mismatch! Expected: ${idempotencyKey}, Got: ${runId}`);
+      // Update mapping with actual runId
+      runToClient.delete(idempotencyKey);
+      runToClient.set(runId, ws);
+    }
+
+    // Clear any previous accumulator for this runId
+    runTextAccumulator.delete(runId);
+
+    console.log(`[${timestamp}] [WS][${clientId}] Chat started | runId: ${runId} | Clearing accumulator for fresh start`);
+    console.log(`[${timestamp}] [WS][${clientId}] RunId mapping verified | Active runs: ${runToClient.size}`);
+
+    // Send start event with Gateway's runId
+    sendToClient(ws, { type: 'start', sessionId, runId });
+
     const duration = Date.now() - startTime;
     const completeTs = new Date().toISOString();
-    console.log(`[${completeTs}] [WS][${clientId}] Chat started | runId: ${response.runId} | Status: ${response.status} | Duration: ${duration}ms`);
+    console.log(`[${completeTs}] [WS][${clientId}] Chat initialized | Status: ${response.status} | Duration: ${duration}ms`);
 
     // Store runId for client (for event routing)
     client.sessionId = sessionId;
+    client.currentRunId = runId;
 
   } catch (error) {
     const duration = Date.now() - startTime;
@@ -443,7 +543,7 @@ export function getConnectionStats(): {
 } {
   let connectedClients = 0;
   clients.forEach((_, ws) => {
-    if (ws.readyState === WebSocket.OPEN) {
+    if (ws.readyState === WSWebSocket.OPEN) {
       connectedClients++;
     }
   });

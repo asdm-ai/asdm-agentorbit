@@ -5,8 +5,9 @@
  */
 
 export interface WebSocketMessage {
-  type: 'start' | 'token' | 'tool_call' | 'tool_result' | 'complete' | 'end' | 'error' | 'gateway_tool_event';
+  type: 'connected' | 'start' | 'token' | 'tool_call' | 'tool_result' | 'complete' | 'end' | 'error' | 'gateway_tool_event';
   sessionId?: string;
+  runId?: string;
   content?: string;
   toolCall?: {
     callId: string;

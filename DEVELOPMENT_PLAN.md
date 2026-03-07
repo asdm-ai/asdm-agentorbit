@@ -1082,6 +1082,13 @@ volumes:
   - 用户消息日志记录（chat.ts，HTTP 模式）
   - 简洁日志格式（单行输出，emoji 标识，避免过度格式化）
   - 默认模型配置（openai:gpt-4o，替换 'default'）
+- ✅ WebSocket 消息路由优化（2026-03-07 完成）：
+  - 修复消息重复前2个字问题：使用 delta 计算增量文本
+  - 修复 runId 不匹配问题：使用 Gateway 返回的 runId
+  - 修复广播问题：添加 `runToClient` Map 实现定向消息发送
+  - 修复工具调用串话：使用 idempotencyKey 预先建立 runId 映射
+  - 修复 Node.js 运行时错误：`WebSocket.OPEN` → `WSWebSocket.OPEN`
+  - 智能日志输出：health 事件简化显示，长消息提示截断
 
 **下一步重点：** 性能优化、生产环境部署准备
 
@@ -1183,6 +1190,13 @@ volumes:
   - ✅ OpenClaw 配置：切换到 `full` tool profile 获得完整工具集
   - ✅ 工具事件类型：`tool_call`、`tool_result`、`tool_update` 完整支持
   - ✅ 前端转发：工具事件广播到所有 WebSocket 客户端
+- [x] WebSocket 消息路由优化（2026-03-07 完成）：
+  - ✅ 修复消息重复前2个字问题：使用 delta 计算增量文本
+  - ✅ 修复 runId 不匹配问题：使用 Gateway 返回的 runId 而非服务端生成
+  - ✅ 修复广播问题：添加 `runToClient` Map 实现定向消息发送
+  - ✅ 修复工具调用串话：使用 idempotencyKey 预先建立 runId 映射
+  - ✅ 修复 Node.js 运行时错误：`WebSocket.OPEN` → `WSWebSocket.OPEN`
+  - ✅ 智能日志输出：health 事件简化显示，长消息提示截断长度
 - [x] 添加附件上传支持（完整实现）：
   - ✅ Attachment 类型定义（id、fileName、fileType、fileSize、fileUrl、uploadStatus、progress）
   - ✅ AttachmentUpload 组件（文件选择、图片预览、大小验证）
