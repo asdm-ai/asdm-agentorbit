@@ -6,6 +6,9 @@
 import { WebSocket } from 'ws';
 import { EventEmitter } from 'events';
 import { randomUUID } from 'crypto';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('OpenClawWs');
 
 // JSON-RPC 2.0 Types
 interface JsonRpcRequest {
@@ -175,7 +178,7 @@ export class OpenClawWs extends EventEmitter {
       const onResult = (result: unknown) => {
         cleanup();
         this.gatewayConnected = true;
-        console.log('[OpenClawWs] Gateway connected with caps:', this.options.caps);
+        log.info('Gateway connected with caps:', this.options.caps);
         this.emit('gateway_connected', result);
         resolve(result);
       };
@@ -262,7 +265,7 @@ export class OpenClawWs extends EventEmitter {
       params: connectParams,
     };
 
-    console.log('[OpenClawWs] Sending connect frame with auth:', JSON.stringify({ ...connectParams, auth: connectParams.auth ? '[REDACTED]' : undefined }));
+    log.debug('Sending connect frame with auth:', JSON.stringify({ ...connectParams, auth: connectParams.auth ? '[REDACTED]' : undefined }));
 
     // Store pending request to wait for response
     const timer = setTimeout(() => {
@@ -273,11 +276,11 @@ export class OpenClawWs extends EventEmitter {
     this.pendingRequests.set(id, {
       resolve: (result) => {
         this.gatewayConnected = true;
-        console.log('[OpenClawWs] Connect response:', result);
+        log.debug('Connect response:', result);
         this.emit('gateway_connected', result);
       },
       reject: (error) => {
-        console.error('[OpenClawWs] Connect failed:', error);
+        log.error('Connect failed:', error);
         this.emit('error', error);
       },
       timer,
@@ -311,7 +314,7 @@ export class OpenClawWs extends EventEmitter {
     });
 
     this.ws.on('close', (code: number, reason: Buffer) => {
-      console.log(`[OpenClawWs] Connection closed: code=${code}, reason=${reason.toString()}`);
+      log.debug(`Connection closed: code=${code}, reason=${reason.toString()}`);
       this.isConnecting = false;
       this.gatewayConnected = false;
       // Reset connect state for reconnection
@@ -342,18 +345,18 @@ export class OpenClawWs extends EventEmitter {
       // Smart logging: truncate long messages but indicate truncation
       const maxLogLength = 1000;
       if (data.length <= maxLogLength) {
-        console.log('[OpenClawWs] Received message [WS]:', data);
+        log.debug('Received message [WS]:', data);
       } else {
         // For long messages (like health events), log a summary
         try {
           const parsed = JSON.parse(data);
           if (parsed.type === 'event' && parsed.event === 'health') {
-            console.log('[OpenClawWs] Received message [WS]: health event, length:', data.length);
+            log.debug('Received message [WS]: health event, length:', data.length);
           } else {
-            console.log('[OpenClawWs] Received message [WS]:', data.substring(0, maxLogLength), `... (${data.length} chars total)`);
+            log.debug('Received message [WS]:', data.substring(0, maxLogLength), `... (${data.length} chars total)`);
           }
         } catch {
-          console.log('[OpenClawWs] Received message [WS]:', data.substring(0, maxLogLength), `... (${data.length} chars total)`);
+          log.debug('Received message [WS]:', data.substring(0, maxLogLength), `... (${data.length} chars total)`);
         }
       }
       const parsed = JSON.parse(data);
@@ -363,7 +366,7 @@ export class OpenClawWs extends EventEmitter {
         if (parsed.event === 'connect.challenge') {
           const payload = parsed.payload as { nonce?: string; ts?: number };
           if (payload.nonce) {
-            console.log('[OpenClawWs] Received connect.challenge, nonce:', payload.nonce.substring(0, 8) + '...');
+            log.debug('Received connect.challenge, nonce:', payload.nonce.substring(0, 8) + '...');
             this.connectNonce = payload.nonce;
             this.sendConnectFrameWithChallenge();
           }

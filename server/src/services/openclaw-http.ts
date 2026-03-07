@@ -9,6 +9,9 @@
  * - 错误处理
  */
 
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('OpenClawHttp');
 const GATEWAY_BASE_URL = 'http://localhost:18789';
 
 /**
@@ -398,7 +401,7 @@ export class OpenClawHttpClient {
               await onChunk(chunk);
             } catch (parseError) {
               // 忽略解析错误，继续处理下一行
-              console.warn('Failed to parse SSE chunk:', data);
+              log.warn('Failed to parse SSE chunk:', data);
             }
           }
         }

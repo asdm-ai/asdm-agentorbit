@@ -7,6 +7,9 @@
 import { OpenClawWs, OpenClawWsOptions, AgentEventPayload } from './openclaw-ws.js';
 import { EventEmitter } from 'events';
 import { getGatewayAuthConfig } from './index.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('GatewayToolEvent');
 
 export interface GatewayToolEventConfig {
   gatewayUrl?: string;
@@ -56,11 +59,11 @@ export class GatewayToolEventService extends EventEmitter {
    */
   async start(): Promise<void> {
     if (!this.config.enabled) {
-      console.log('[GatewayToolEvent] Service is disabled, skipping connection');
+      log.info('Service is disabled, skipping connection');
       return;
     }
 
-    console.log('[GatewayToolEvent] Starting service...');
+    log.info('Starting service...');
 
     const authConfig = getGatewayAuthConfig();
     const wsOptions: OpenClawWsOptions = {
@@ -85,10 +88,10 @@ export class GatewayToolEventService extends EventEmitter {
     try {
       await this.openclawWs.connectWithGateway();
       this.connected = true;
-      console.log('[GatewayToolEvent] Connected to OpenClaw Gateway with tool-events capability');
+      log.info('Connected to OpenClaw Gateway with tool-events capability');
       this.emit('started');
     } catch (error) {
-      console.error('[GatewayToolEvent] Failed to connect:', error);
+      log.error('Failed to connect:', error);
       this.emit('error', error);
       throw error;
     }
@@ -102,42 +105,42 @@ export class GatewayToolEventService extends EventEmitter {
 
     // Connection events
     this.openclawWs.on('gateway_connected', (result) => {
-      console.log('[GatewayToolEvent] Gateway connected:', result);
+      log.debug('Gateway connected:', result);
       this.emit('gateway_connected', result);
     });
 
     this.openclawWs.on('connected', () => {
-      console.log('[GatewayToolEvent] WebSocket connected');
+      log.debug('WebSocket connected');
       this.emit('ws_connected');
     });
 
     this.openclawWs.on('disconnected', (code, reason) => {
-      console.log(`[GatewayToolEvent] Disconnected: ${code} - ${reason}`);
+      log.debug(`Disconnected: ${code} - ${reason}`);
       this.connected = false;
       this.emit('disconnected', code, reason);
     });
 
     this.openclawWs.on('error', (error) => {
-      console.error('[GatewayToolEvent] Error:', error);
+      log.error('Error:', error);
       this.emit('error', error);
     });
 
     // Tool event handlers
     this.openclawWs.onAgentToolStart((payload) => {
       const toolEvent = this.convertToToolEventFrontend(payload, 'tool_call');
-      console.log(`[GatewayToolEvent] Tool start: ${toolEvent.toolName}`);
+      log.debug(`Tool start: ${toolEvent.toolName}`);
       this.emit('tool_event', toolEvent);
     });
 
     this.openclawWs.onAgentToolUpdate((payload) => {
       const toolEvent = this.convertToToolEventFrontend(payload, 'tool_update');
-      console.log(`[GatewayToolEvent] Tool update: ${toolEvent.toolName}`);
+      log.debug(`Tool update: ${toolEvent.toolName}`);
       this.emit('tool_event', toolEvent);
     });
 
     this.openclawWs.onAgentToolResult((payload) => {
       const toolEvent = this.convertToToolEventFrontend(payload, 'tool_result');
-      console.log(`[GatewayToolEvent] Tool result: ${toolEvent.toolName} - ${payload.data.isError ? 'ERROR' : 'SUCCESS'}`);
+      log.debug(`Tool result: ${toolEvent.toolName} - ${payload.data.isError ? 'ERROR' : 'SUCCESS'}`);
       this.emit('tool_event', toolEvent);
     });
   }
@@ -198,13 +201,13 @@ export class GatewayToolEventService extends EventEmitter {
    * Stop the service and disconnect
    */
   stop(): void {
-    console.log('[GatewayToolEvent] Stopping service...');
+    log.info('Stopping service...');
     if (this.openclawWs) {
       this.openclawWs.close();
       this.openclawWs = null;
     }
     this.connected = false;
-    console.log('[GatewayToolEvent] Service stopped');
+    log.info('Service stopped');
     this.emit('stopped');
   }
 

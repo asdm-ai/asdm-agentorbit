@@ -1,13 +1,17 @@
+// 在所有其他代码之前加载环境变量
+import dotenv from 'dotenv';
+dotenv.config();
+
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import { createServer } from 'http';
-import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+import { createLogger } from './utils/logger.js';
 import healthRouter from './routes/health.js';
 import authRouter from './routes/auth.js';
 import chatRouter from './routes/chat.js';
@@ -19,6 +23,9 @@ import { initializeWebSocket, getConnectionStats, closeAllConnections } from './
 // Get __dirname in ESM
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// 创建服务器日志器
+const log = createLogger('Server');
 
 // Get PID file path
 const PID_FILE = path.join(__dirname, '..', '.server-dev.pid');
@@ -32,16 +39,16 @@ function cleanupPort() {
         try {
           // Try to kill the process
           process.kill(pid, 'SIGTERM');
-          console.log(`[Server] Killed previous server process (PID: ${pid})`);
+          log.info(`Killed previous server process (PID: ${pid})`);
         } catch (err) {
           // Process doesn't exist, that's fine
-          console.log(`[Server] Previous server process (PID: ${pid}) not running`);
+          log.info(`Previous server process (PID: ${pid}) not running`);
         }
       }
       fs.unlinkSync(PID_FILE);
     }
   } catch (err) {
-    console.error('[Server] Error cleaning up port:', err);
+    log.error('Error cleaning up port:', err);
   }
 }
 
@@ -50,7 +57,7 @@ function savePid() {
   try {
     fs.writeFileSync(PID_FILE, process.pid.toString());
   } catch (err) {
-    console.error('[Server] Error saving PID:', err);
+    log.error('Error saving PID:', err);
   }
 }
 
@@ -58,7 +65,7 @@ function savePid() {
 function setupCleanupHandlers(server: any) {
   const cleanup = () => {
     try {
-      console.log('[Server] Cleaning up...');
+      log.info('Cleaning up...');
       closeAllConnections();
 
       // Delete PID file
@@ -66,28 +73,28 @@ function setupCleanupHandlers(server: any) {
         fs.unlinkSync(PID_FILE);
       }
 
-      console.log('[Server] Cleanup complete');
+      log.info('Cleanup complete');
     } catch (err) {
-      console.error('[Server] Error during cleanup:', err);
+      log.error('Error during cleanup:', err);
     }
   };
 
   const gracefulShutdown = (signal: string) => {
-    console.log(`[Server] ${signal} signal received: shutting down gracefully`);
+    log.info(`${signal} signal received: shutting down gracefully`);
     cleanup();
 
     // Force close server after timeout
     setTimeout(() => {
-      console.log('[Server] Forcing shutdown...');
+      log.info('Forcing shutdown...');
       server.close(() => {
-        console.log('[Server] Server closed');
+        log.info('Server closed');
         process.exit(0);
       });
     }, 5000);
 
     // Close all connections immediately
     server.close(() => {
-      console.log('[Server] Server closed gracefully');
+      log.info('Server closed gracefully');
       process.exit(0);
     });
   };
@@ -96,8 +103,6 @@ function setupCleanupHandlers(server: any) {
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 }
-
-dotenv.config();
 
 const app: express.Application = express();
 const PORT = parseInt(process.env.PORT || '3001', 10);
@@ -108,10 +113,10 @@ const httpServer = createServer(app);
 // ==================== Middleware ====================
 
 // 自定义日志中间件 - 记录请求和响应的详细信息
+const httpLog = createLogger('HTTP');
 app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
   const start = Date.now();
   const requestId = Math.random().toString(36).substring(7);
-  const timestamp = new Date().toISOString();
 
   // 为每个请求生成唯一 ID
   (req as any).requestId = requestId;
@@ -120,7 +125,7 @@ app.use((req: express.Request, res: express.Response, next: express.NextFunction
   const bodySummary = ['POST', 'PUT', 'PATCH'].includes(req.method) && req.body
     ? ` | Body: ${JSON.stringify(req.body).substring(0, 200)}`
     : '';
-  console.log(`[${timestamp}] [${requestId}] → ${req.method} ${req.url}${bodySummary}`);
+  httpLog.debug(`[${requestId}] → ${req.method} ${req.url}${bodySummary}`);
 
   // 拦截响应
   const originalJson = res.json;
@@ -144,11 +149,10 @@ app.use((req: express.Request, res: express.Response, next: express.NextFunction
   // 监听响应完成事件
   res.on('finish', () => {
     const duration = Date.now() - start;
-    const responseTimestamp = new Date().toISOString();
     const responseSummary = responseBody
       ? ` | Response: ${JSON.stringify(responseBody).substring(0, 200)}`
       : '';
-    console.log(`[${responseTimestamp}] [${requestId}] ← ${res.statusCode} | ${duration}ms${responseSummary}`);
+    httpLog.debug(`[${requestId}] ← ${res.statusCode} | ${duration}ms${responseSummary}`);
   });
 
   next();
@@ -212,8 +216,7 @@ app.use((_req, res) => {
 // Error handler
 app.use((err: Error, req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const requestId = (req as any).requestId || 'unknown';
-  const timestamp = new Date().toISOString();
-  console.error(`[${timestamp}] [${requestId}] Error: ${err.message} | ${req.method} ${req.url}`);
+  log.error(`[${requestId}] Error: ${err.message} | ${req.method} ${req.url}`);
 
   res.status(500).json({
     success: false,
@@ -234,11 +237,11 @@ savePid();
 initializeWebSocket(httpServer);
 
 const server = httpServer.listen(PORT, () => {
-  console.log(`[${new Date().toISOString()}] [Server] ASDM OpenClaw Channel Server running on port ${PORT}`);
-  console.log(`[${new Date().toISOString()}] [Server] Environment: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`[${new Date().toISOString()}] [Server] Gateway URL: ${process.env.OPENCLAW_GATEWAY_URL || 'http://localhost:18789'}`);
-  console.log(`[${new Date().toISOString()}] [Server] WebSocket: ws://localhost:${PORT}/ws`);
-  console.log(`[${new Date().toISOString()}] [Server] PID: ${process.pid}`);
+  log.info(`ASDM OpenClaw Channel Server running on port ${PORT}`);
+  log.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
+  log.info(`Gateway URL: ${process.env.OPENCLAW_GATEWAY_URL || 'http://localhost:18789'}`);
+  log.info(`WebSocket: ws://localhost:${PORT}/ws`);
+  log.info(`PID: ${process.pid}`);
 });
 
 // Setup cleanup handlers

@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { getAgentRunner } from '../services/index.js';
+import { createLogger } from '../utils/logger.js';
 
 const router: Router = Router();
+const log = createLogger('HTTP');
 
 // ==================== Types ====================
 
@@ -82,8 +84,7 @@ router.post('/send', async (req: Request, res: Response) => {
     const { message, sessionId, model, temperature, maxTokens, systemPrompt, attachments: _attachments }: SendMessageRequest =
       req.body;
 
-    const timestamp = new Date().toISOString();
-    console.log(`[${timestamp}] [HTTP] Message: ${message?.substring(0, 100)} | Session: ${sessionId || 'new'} | Model: ${model || 'default'}`);
+    log.info(`Message: ${message?.substring(0, 100)} | Session: ${sessionId || 'new'} | Model: ${model || 'default'}`);
 
     // 验证必填字段
     if (!message || typeof message !== 'string') {
@@ -109,8 +110,7 @@ router.post('/send', async (req: Request, res: Response) => {
       stream: false,
     });
 
-    const ts = new Date().toISOString();
-    console.log(`[${ts}] [HTTP] Complete | Tokens: ${result.usage?.totalTokens || 'N/A'} | Duration: ${result.duration}ms`);
+    log.info(`Complete | Tokens: ${result.usage?.totalTokens || 'N/A'} | Duration: ${result.duration}ms`);
 
     const response: SendResponse = {
       success: true,
@@ -132,7 +132,7 @@ router.post('/send', async (req: Request, res: Response) => {
 
     res.json(response);
   } catch (error) {
-    console.error('[HTTP] Error:', error instanceof Error ? error.message : 'Unknown');
+    log.error('Error:', error instanceof Error ? error.message : 'Unknown');
     const errorResponse: ErrorResponse = {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to send message',
@@ -146,11 +146,10 @@ router.post('/send', async (req: Request, res: Response) => {
  * POST /chat/stream - 流式发送消息
  */
 router.post('/stream', async (req: Request, res: Response) => {
-  let ts = new Date().toISOString();
   try {
     const { message, sessionId, model, temperature, maxTokens, systemPrompt, attachments }: StreamMessageRequest =
       req.body;
-    console.log(`[${ts}] [HTTP] [Gateway: HTTP API] Message: ${message?.substring(0, 100)} | Session: ${sessionId || 'new'} | Model: ${model || 'default'}`);
+    log.info(`[Gateway: HTTP API] Message: ${message?.substring(0, 100)} | Session: ${sessionId || 'new'} | Model: ${model || 'default'}`);
 
     // 处理附件信息
     let enhancedMessage = message;
@@ -198,16 +197,14 @@ router.post('/stream', async (req: Request, res: Response) => {
         tokenCount++;
         // 每 100 个 token 打印一次日志（避免日志过多）
         if (tokenCount % 100 === 0) {
-          ts = new Date().toISOString();
-          console.log(`[${ts}] [HTTP Stream] Streaming tokens: ${tokenCount}`);
+          log.debug(`Streaming tokens: ${tokenCount}`);
         }
         // 发送 token 事件
         res.write(`data: ${JSON.stringify({ type: 'token', content: token })}\n\n`);
       },
       onToolCall: (toolCall, _context) => {
         toolCallCount++;
-        ts = new Date().toISOString();
-        console.log(`[${ts}] [HTTP Stream] Tool: ${toolCall.function.name}(${toolCall.function.arguments.substring(0, 100)})`);
+        log.debug(`Tool: ${toolCall.function.name}(${toolCall.function.arguments.substring(0, 100)})`);
         // 发送工具调用事件
         res.write(
           `data: ${JSON.stringify({
@@ -224,8 +221,7 @@ router.post('/stream', async (req: Request, res: Response) => {
         const resultStr = typeof toolResult.result === 'string'
           ? toolResult.result
           : JSON.stringify(toolResult.result);
-        ts = new Date().toISOString();
-        console.log(`[${ts}] [HTTP Stream] Tool result: ${resultStr.substring(0, 100)}`);
+        log.debug(`Tool result: ${resultStr.substring(0, 100)}`);
         // 发送工具结果事件
         res.write(
           `data: ${JSON.stringify({
@@ -240,8 +236,7 @@ router.post('/stream', async (req: Request, res: Response) => {
       },
     });
 
-    ts = new Date().toISOString();
-    console.log(`[${ts}] [HTTP Stream] Complete | Tokens: ${result.usage?.totalTokens || 'N/A'} | Tools: ${toolCallCount} | Duration: ${result.duration}ms`);
+    log.info(`Complete | Tokens: ${result.usage?.totalTokens || 'N/A'} | Tools: ${toolCallCount} | Duration: ${result.duration}ms`);
 
     // 发送完成事件
     res.write(
@@ -262,8 +257,7 @@ router.post('/stream', async (req: Request, res: Response) => {
     res.write(`data: ${JSON.stringify({ type: 'end' })}\n\n`);
     res.end();
   } catch (error) {
-    ts = new Date().toISOString();
-    console.error(`[${ts}] [HTTP Stream] Error:`, error instanceof Error ? error.message : 'Unknown');
+    log.error('Stream Error:', error instanceof Error ? error.message : 'Unknown');
     // 发送错误事件
     const errorData = {
       type: 'error' as const,
@@ -297,7 +291,7 @@ router.get('/sessions', async (_req: Request, res: Response) => {
 
     res.json(response);
   } catch (error) {
-    console.error('Error in /chat/sessions:', error);
+    log.error('Error in /chat/sessions:', error);
     const errorResponse: ErrorResponse = {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to get sessions',
@@ -345,7 +339,7 @@ router.get('/sessions/:id', async (req: Request, res: Response) => {
 
     res.json(response);
   } catch (error) {
-    console.error('Error in /chat/sessions/:id:', error);
+    log.error('Error in /chat/sessions/:id:', error);
     const errorResponse: ErrorResponse = {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to get session',
@@ -376,7 +370,7 @@ router.delete('/sessions/:id', async (req: Request, res: Response) => {
 
     res.json({ success: true });
   } catch (error) {
-    console.error('Error in /chat/sessions/:id:', error);
+    log.error('Error in /chat/sessions/:id:', error);
     const errorResponse: ErrorResponse = {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to delete session',

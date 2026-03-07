@@ -6,6 +6,9 @@
 
 import { OpenClawWs, OpenClawWsOptions } from './openclaw-ws.js';
 import { AuthManager, AuthMethod, AuthResult, UserIdentity } from './auth.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('OpenClawClient');
 
 // Agent types
 export interface AgentRunOptions {
@@ -563,7 +566,7 @@ export class OpenClawClient {
         try {
           handler(data);
         } catch (error) {
-          console.error(`Error in event handler for ${event}:`, error);
+          log.error(`Error in event handler for ${event}:`, error);
         }
       });
     }

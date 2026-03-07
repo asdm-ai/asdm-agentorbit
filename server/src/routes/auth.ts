@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
+import { createLogger } from '../utils/logger.js';
 
 const router: Router = Router();
+const log = createLogger('Auth');
 
 // ==================== Types ====================
 
@@ -48,7 +50,7 @@ router.post('/login', async (_req: Request, res: Response) => {
 
     res.json(response);
   } catch (error) {
-    console.error('Error in /auth/login:', error);
+    log.error('Error in /auth/login:', error);
     const errorResponse: ErrorResponse = {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to login',
@@ -72,7 +74,7 @@ router.post('/logout', async (_req: Request, res: Response) => {
       },
     });
   } catch (error) {
-    console.error('Error in /auth/logout:', error);
+    log.error('Error in /auth/logout:', error);
     const errorResponse: ErrorResponse = {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to logout',
@@ -105,7 +107,7 @@ router.get('/status', async (_req: Request, res: Response) => {
 
     res.json(response);
   } catch (error) {
-    console.error('Error in /auth/status:', error);
+    log.error('Error in /auth/status:', error);
     const errorResponse: ErrorResponse = {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to get auth status',

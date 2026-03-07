@@ -1089,6 +1089,11 @@ volumes:
   - 修复工具调用串话：使用 idempotencyKey 预先建立 runId 映射
   - 修复 Node.js 运行时错误：`WebSocket.OPEN` → `WSWebSocket.OPEN`
   - 智能日志输出：health 事件简化显示，长消息提示截断
+- ✅ 日志级别配置修复（2026-03-07 完成）：
+  - 问题：ES 模块 import 提升导致 Logger 实例在 dotenv.config() 前创建
+  - 解决：使用 getter 延迟读取环境变量（Lazy Loading）
+  - 修复位置：server/src/utils/logger.ts
+  - 影响范围：所有日志输出现在正确响应 LOG_LEVEL 环境变量
 
 **下一步重点：** 性能优化、生产环境部署准备
 
@@ -1197,6 +1202,11 @@ volumes:
   - ✅ 修复工具调用串话：使用 idempotencyKey 预先建立 runId 映射
   - ✅ 修复 Node.js 运行时错误：`WebSocket.OPEN` → `WSWebSocket.OPEN`
   - ✅ 智能日志输出：health 事件简化显示，长消息提示截断长度
+- [x] 日志级别配置修复（2026-03-07 完成）：
+  - ✅ 问题诊断：ES 模块 import 提升导致 Logger 在 dotenv.config() 前初始化
+  - ✅ 解决方案：使用 getter 实现延迟读取环境变量（Lazy Loading）
+  - ✅ 修复文件：server/src/utils/logger.ts（Logger 类重构）
+  - ✅ 影响范围：所有日志输出正确响应 LOG_LEVEL 环境变量
 - [x] 添加附件上传支持（完整实现）：
   - ✅ Attachment 类型定义（id、fileName、fileType、fileSize、fileUrl、uploadStatus、progress）
   - ✅ AttachmentUpload 组件（文件选择、图片预览、大小验证）

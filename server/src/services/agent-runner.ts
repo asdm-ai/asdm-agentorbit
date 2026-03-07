@@ -21,6 +21,9 @@ import {
   ToolCallResponse,
   OpenClawError,
 } from './openclaw-http.js';
+import { createLogger } from '../utils/logger.js';
+
+const log = createLogger('AgentRunner');
 
 // 本地 Tool 类型定义（与 openclaw-http.ts 中的一致）
 interface Tool {
@@ -735,7 +738,7 @@ export class AgentRunner extends EventEmitter {
                     model,
                   });
                 } catch (callbackError) {
-                  console.error('Error in onToken callback:', callbackError);
+                  log.error('Error in onToken callback:', callbackError);
                 }
               }
 
@@ -831,7 +834,7 @@ export class AgentRunner extends EventEmitter {
         try {
           await options.onComplete(result);
         } catch (callbackError) {
-          console.error('Error in onComplete callback:', callbackError);
+          log.error('Error in onComplete callback:', callbackError);
         }
       }
 
@@ -845,7 +848,7 @@ export class AgentRunner extends EventEmitter {
         try {
           await options.onError(agentError);
         } catch (callbackError) {
-          console.error('Error in onError callback:', callbackError);
+          log.error('Error in onError callback:', callbackError);
         }
       }
 
@@ -939,7 +942,7 @@ export class AgentRunner extends EventEmitter {
         try {
           await onToolCall(toolCall, context);
         } catch (callbackError) {
-          console.error('Error in onToolCall callback:', callbackError);
+          log.error('Error in onToolCall callback:', callbackError);
         }
       }
 
@@ -1010,7 +1013,7 @@ export class AgentRunner extends EventEmitter {
             context
           );
         } catch (callbackError) {
-          console.error('Error in onToolResult callback:', callbackError);
+          log.error('Error in onToolResult callback:', callbackError);
         }
       }
 
