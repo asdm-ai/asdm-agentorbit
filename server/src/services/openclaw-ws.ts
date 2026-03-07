@@ -314,6 +314,9 @@ export class OpenClawWs extends EventEmitter {
       console.log(`[OpenClawWs] Connection closed: code=${code}, reason=${reason.toString()}`);
       this.isConnecting = false;
       this.gatewayConnected = false;
+      // Reset connect state for reconnection
+      this.connectSent = false;
+      this.connectNonce = null;
       this.emit('disconnected', code, reason.toString());
 
       if (!this.isClosing) {
