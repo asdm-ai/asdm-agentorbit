@@ -57,20 +57,9 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
           <MessageInput
             onSend={handleSendMessage}
             disabled={isLoading || isStreaming}
+            isStreaming={isStreaming}
           />
         </ChatContainer>
-
-        {/* Loading Overlay */}
-        {(isLoading || isStreaming) && (
-          <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-20">
-            <div className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-gray-800 shadow-lg border border-gray-200 dark:border-gray-700">
-              <div className="h-3 w-3 border-2 border-brand-200 border-t-brand-600 animate-spin"></div>
-              <span className="text-sm text-gray-600 dark:text-gray-300">
-                {isStreaming ? '正在生成回复...' : '处理中...'}
-              </span>
-            </div>
-          </div>
-        )}
       </div>
     );
   }
@@ -88,19 +77,8 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
 
         <div className="relative z-10 px-4 py-4 sm:px-6 sm:py-5">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            {/* Left side - Title and status */}
+            {/* Left side - Title */}
             <div className="flex-1">
-              {/* Status Badge */}
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-brand-500/10 backdrop-blur-sm mb-3">
-                <span className="flex h-2 w-2 relative">
-                  <span className="animate-ping absolute inline-flex h-full w-full bg-green-500 opacity-75"></span>
-                  <span className="relative inline-flex h-2 w-2 bg-green-500"></span>
-                </span>
-                <span className="text-brand-700 dark:text-brand-300 text-xs font-medium">
-                  已连接
-                </span>
-              </div>
-
               <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
                 智能对话助手
               </h1>
@@ -135,21 +113,10 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
           <MessageInput
             onSend={handleSendMessage}
             disabled={isLoading || isStreaming}
+            isStreaming={isStreaming}
           />
         </ChatContainer>
       </div>
-
-      {/* Loading Overlay */}
-      {(isLoading || isStreaming) && (
-        <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-20">
-          <div className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-gray-800 shadow-lg border border-gray-200 dark:border-gray-700">
-            <div className="h-3 w-3 border-2 border-brand-200 border-t-brand-600 animate-spin"></div>
-            <span className="text-sm text-gray-600 dark:text-gray-300">
-              {isStreaming ? '正在生成回复...' : '处理中...'}
-            </span>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

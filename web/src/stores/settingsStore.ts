@@ -53,7 +53,7 @@ const initialState = {
   gatewayToken: '',
 
   // 连接模式
-  connectionMode: 'http' as 'http' | 'ws',
+  connectionMode: 'ws' as 'http' | 'ws',
 
   // UI 配置
   theme: 'light' as const,

@@ -93,7 +93,7 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    port: 5183,
     strictPort: true, // Fail if port is already in use
     host: '0.0.0.0', // Listen on all interfaces
     proxy: {

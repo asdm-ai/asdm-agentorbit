@@ -1,16 +1,85 @@
-import React, { useState, KeyboardEvent, FormEvent } from 'react';
+import React, { useState, KeyboardEvent, FormEvent, useEffect } from 'react';
 import { Attachment } from '../../types/chat';
 import { AttachmentUpload } from './AttachmentUpload';
 import { FileIcon, CloseIcon, SendIcon, LoaderIcon } from '../../icons';
+import { useSettingsStore } from '../../stores/settingsStore';
+import { getChatService } from '../../services/chatService';
 
 export interface MessageInputProps {
   onSend?: (message: string, attachments?: Attachment[]) => void;
   disabled?: boolean;
+  isStreaming?: boolean;
 }
 
-export const MessageInput: React.FC<MessageInputProps> = ({ onSend, disabled = false }) => {
+export const MessageInput: React.FC<MessageInputProps> = ({ onSend, disabled = false, isStreaming = false }) => {
   const [message, setMessage] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const { connectionMode } = useSettingsStore();
+  const [wsStatus, setWsStatus] = useState<string>('NOT_INITIALIZED');
+
+  // 更新 WebSocket 连接状态
+  useEffect(() => {
+    const updateWSStatus = () => {
+      const chatService = getChatService();
+      setWsStatus(chatService.getWSConnectionState());
+    };
+
+    updateWSStatus();
+
+    let interval: ReturnType<typeof setInterval> | null = null;
+    if (connectionMode === 'ws') {
+      interval = setInterval(updateWSStatus, 1000);
+    }
+
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [connectionMode]);
+
+  // 获取状态配置
+  const getStatusConfig = () => {
+    if (connectionMode === 'http') {
+      return {
+        color: 'bg-blue-500',
+        textColor: 'text-blue-600 dark:text-blue-400',
+        bgColor: 'bg-blue-50 dark:bg-blue-500/10',
+        label: 'HTTP'
+      };
+    }
+    switch (wsStatus) {
+      case 'CONNECTED':
+        return {
+          color: 'bg-green-500',
+          textColor: 'text-green-600 dark:text-green-400',
+          bgColor: 'bg-green-50 dark:bg-green-500/10',
+          label: 'WS 已连接'
+        };
+      case 'CONNECTING':
+        return {
+          color: 'bg-yellow-500',
+          textColor: 'text-yellow-600 dark:text-yellow-400',
+          bgColor: 'bg-yellow-50 dark:bg-yellow-500/10',
+          label: 'WS 连接中'
+        };
+      case 'DISCONNECTED':
+      case 'CLOSING':
+        return {
+          color: 'bg-red-500',
+          textColor: 'text-red-600 dark:text-red-400',
+          bgColor: 'bg-red-50 dark:bg-red-500/10',
+          label: 'WS 已断开'
+        };
+      default:
+        return {
+          color: 'bg-gray-400',
+          textColor: 'text-gray-500 dark:text-gray-400',
+          bgColor: 'bg-gray-50 dark:bg-gray-500/10',
+          label: 'WS 未初始化'
+        };
+    }
+  };
+
+  const statusConfig = getStatusConfig();
 
   const handleSend = () => {
     const trimmed = message.trim();
@@ -65,6 +134,32 @@ export const MessageInput: React.FC<MessageInputProps> = ({ onSend, disabled = f
   return (
     <div className="flex-shrink-0 p-4 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
       <form onSubmit={handleSubmit}>
+        {/* 状态栏 */}
+        <div className="flex items-center justify-between mb-2 max-w-3xl mx-auto">
+          <div className="flex items-center gap-3">
+            {/* 连接状态指示器 */}
+            <div className={`inline-flex items-center gap-1.5 px-2 py-0.5 ${statusConfig.bgColor} transition-colors`}>
+              <span className="relative flex h-2 w-2">
+                {wsStatus === 'CONNECTED' && (
+                  <span className={`animate-ping absolute inline-flex h-full w-full ${statusConfig.color} opacity-75`}></span>
+                )}
+                <span className={`relative inline-flex h-2 w-2 ${statusConfig.color}`}></span>
+              </span>
+              <span className={`text-xs font-medium ${statusConfig.textColor}`}>
+                {statusConfig.label}
+              </span>
+            </div>
+            {/* 生成状态提示 */}
+            {isStreaming && (
+              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-brand-50 dark:bg-brand-500/10 transition-colors">
+                <LoaderIcon className="h-3 w-3 animate-spin text-brand-600 dark:text-brand-400" />
+                <span className="text-xs font-medium text-brand-600 dark:text-brand-400">
+                  正在生成回复...
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
         <div className="flex gap-3 items-end max-w-3xl mx-auto">
           <div className="flex-1 flex flex-col gap-2">
             {attachments.length > 0 && (
