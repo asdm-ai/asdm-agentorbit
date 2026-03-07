@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import type { Message } from '../../types/chat';
 import { MessageItem } from './MessageItem';
+import { ChatIcon } from '../../icons';
 
 export interface MessageListProps {
   messages: Message[];
@@ -21,37 +22,17 @@ export const MessageList: React.FC<MessageListProps> = ({ messages }) => {
 
   if (messages.length === 0) {
     return (
-      <div
-        className="message-list"
-        style={{
-          flex: 1,
-          padding: '1rem',
-          overflowY: 'auto',
-          backgroundColor: '#f9fafb',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <div
-          style={{
-            textAlign: 'center',
-            color: '#6b7280',
-          }}
-        >
-          <svg
-            width={64}
-            height={64}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.5}
-            style={{ marginBottom: '1rem', opacity: 0.5 }}
-          >
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-          </svg>
-          <p style={{ fontSize: '1.125rem', fontWeight: 500, marginBottom: '0.5rem' }}>开始对话吧...</p>
-          <p style={{ fontSize: '0.875rem', opacity: 0.8 }}>
+      <div className="flex-1 overflow-y-auto flex items-center justify-center">
+        <div className="text-center px-4">
+          <div className="flex justify-center mb-6">
+            <div className="w-20 h-20 bg-gradient-to-br from-brand-100 to-purple-100 dark:from-brand-500/20 dark:to-purple-500/20 flex items-center justify-center">
+              <ChatIcon className="w-10 h-10 text-brand-500 dark:text-brand-400" />
+            </div>
+          </div>
+          <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2 font-outfit">
+            开始对话吧
+          </h3>
+          <p className="text-base text-gray-500 dark:text-gray-400 max-w-sm mx-auto">
             输入消息，与 AI 助手开始交流
           </p>
         </div>
@@ -62,25 +43,12 @@ export const MessageList: React.FC<MessageListProps> = ({ messages }) => {
   return (
     <div
       ref={listRef}
-      className="message-list"
-      style={{
-        flex: 1,
-        padding: '1rem',
-        overflowY: 'auto',
-        backgroundColor: '#f9fafb',
-      }}
+      className="flex-1 overflow-y-auto"
     >
-      <div
-        style={{
-          maxWidth: '800px',
-          margin: '0 auto',
-        }}
-      >
-        {messages.map((message) => (
-          <MessageItem key={message.id} message={message} />
-        ))}
-        <div ref={messagesEndRef} />
-      </div>
+      {messages.map((message) => (
+        <MessageItem key={message.id} message={message} />
+      ))}
+      <div ref={messagesEndRef} className="h-4" />
     </div>
   );
 };

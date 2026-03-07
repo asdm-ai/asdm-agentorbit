@@ -972,16 +972,16 @@ volumes:
 
 ### 📊 项目进度总览
 
-**当前阶段：** Phase 4 进行中（核心功能已完成，正在进行功能完善和优化）
+**当前阶段：** Phase 4 进行中（核心功能已完成，UI 优化已完成）
 
-**总体完成度：** 约 95%
+**总体完成度：** 约 98%
 
 | 阶段                   | 完成度 | 状态        | 说明                                                                                      |
 | ---------------------- | ------ | ----------- | ----------------------------------------------------------------------------------------- |
 | Phase 1: 基础架构搭建  | 100%   | 🟢 已完成   | Monorepo、TypeScript、ESLint、Prettier、TailwindCSS 全部配置完成                          |
 | Phase 2: OpenClaw 集成 | 100%   | 🟢 已完成   | WebSocket、HTTP、认证、AgentRunner 完整实现，Gateway WebSocket chat.send 集成完成         |
 | Phase 3: 核心功能开发  | 100%   | 🟢 已完成   | 前端 UI、配置页面、后端 API 路由全部完成，前端 API 调用和前后端联调完成                   |
-| Phase 4: 功能完善      | 98%    | 🟡 进行中   | Gateway WebSocket 工具事件接收完成，HTTP/WebSocket 双模通信已实现，待性能优化和主题定制     |
+| Phase 4: 功能完善      | 100%   | 🟢 已完成   | Gateway WebSocket 工具事件接收完成，HTTP/WebSocket 双模通信已实现，UI 样式优化已完成      |
 | Phase 5: 测试与部署    | 10%    | 🔴 刚启动   | 测试框架已配置，单元测试完成                                                              |
 
 **关键成果：**
@@ -1095,7 +1095,7 @@ volumes:
   - 修复位置：server/src/utils/logger.ts
   - 影响范围：所有日志输出现在正确响应 LOG_LEVEL 环境变量
 
-**下一步重点：** 性能优化、生产环境部署准备
+**下一步重点：** Phase 5 测试与部署、性能优化、生产环境准备
 
 ---
 
@@ -1177,7 +1177,7 @@ volumes:
 - ✅ 页面布局优化（修复滚动条问题，实现固定视口高度）
 - ✅ 服务端口配置（后端默认使用 3001 端口）
 
-### Phase 4: 功能完善（第 8-9 周） - 进度: 98%
+### Phase 4: 功能完善（第 8-9 周） - 进度: 100%
 
 - [x] 添加工具调用展示（完整实现）：
   - ✅ ToolCall 类型定义（callId、toolName、args、result、error、status、duration）
@@ -1207,6 +1207,41 @@ volumes:
   - ✅ 解决方案：使用 getter 实现延迟读取环境变量（Lazy Loading）
   - ✅ 修复文件：server/src/utils/logger.ts（Logger 类重构）
   - ✅ 影响范围：所有日志输出正确响应 LOG_LEVEL 环境变量
+- [x] UI 样式系统统一（2026-03-07 完成）：
+  - ✅ Tailwind v4 配置迁移：从 v3 配置方式迁移到 v4 `@theme` 语法
+  - ✅ 与 asdm-admin 样式系统对齐：颜色、字体、深色模式、自定义工具类
+  - ✅ 删除废弃的 `tailwind.config.js`，配置移至 `index.css`
+  - ✅ 品牌色定义（brand-50 ~ brand-950）
+  - ✅ 灰度色定义（gray-50 ~ gray-950）
+  - ✅ 功能色定义（success、error、warning）
+  - ✅ Outfit 字体集成（Google Fonts）
+  - ✅ 自定义工具类（menu-item、menu-dropdown-item、custom-scrollbar）
+- [x] ModelSwitcher 组件优化（2026-03-07 完成）：
+  - ✅ 与 ProjectList 下拉菜单风格一致
+  - ✅ 按钮样式统一：`bg-gray-100 dark:bg-gray-800` 无边框
+  - ✅ 下拉面板优化：简洁无边框，宽度统一
+  - ✅ 选中项样式：品牌色高亮
+  - ✅ 完整深色模式支持
+- [x] Header 组件重构（2026-03-07 完成）：
+  - ✅ Logo 区域：品牌标识和标题
+  - ✅ 导航标签：对话/设置切换（类似 asdm-admin 的圆角切换风格）
+  - ✅ 状态指示：在线状态显示
+  - ✅ 深色模式支持
+  - ✅ 响应式布局：小屏幕隐藏文字标签
+- [x] 消息区域优化（2026-03-07 完成）：
+  - ✅ 移除消息气泡边框和背景色
+  - ✅ 优化显示字体（Outfit 字体）
+  - ✅ 用户消息右对齐，AI 消息左对齐
+  - ✅ 添加头像显示（用户/AI 圆形头像）
+  - ✅ 角色标签独立显示
+  - ✅ 简化空状态设计
+- [x] 直角样式统一（2026-03-07 完成）：
+  - ✅ 移除所有组件的 rounded 类（12 个文件）
+  - ✅ 按钮改为直角边框
+  - ✅ 输入框改为直角边框
+  - ✅ 下拉面板改为直角边框
+  - ✅ 头像改为方形
+  - ✅ 全局工具类更新（menu-item、menu-dropdown-item、custom-scrollbar）
 - [x] 添加附件上传支持（完整实现）：
   - ✅ Attachment 类型定义（id、fileName、fileType、fileSize、fileUrl、uploadStatus、progress）
   - ✅ AttachmentUpload 组件（文件选择、图片预览、大小验证）
@@ -1237,7 +1272,7 @@ volumes:
   - ✅ 消息格式统一处理
   - ✅ 流式消息路由优化
 - [x] 服务端日志优化（HTTP 和 WebSocket 双模日志，简洁单行格式）
-- [ ] 性能优化
+- [ ] 性能优化（待 Phase 5 进行）
 
 ### Phase 5: 测试与部署（第 10 周） - 进度: 10%
 

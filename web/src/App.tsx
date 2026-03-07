@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Header } from './components/layout/Header';
-import { Sidebar } from './components/layout/Sidebar';
 import { ChatPage } from './pages/ChatPage';
 import { SettingsPage } from './pages/SettingsPage';
 
@@ -12,14 +11,11 @@ export const App: React.FC<AppProps> = () => {
   const [currentView, setCurrentView] = useState<'chat' | 'settings'>('chat');
 
   return (
-    <div className="app">
-      <Header />
-      <div className="app-body">
-        <Sidebar currentView={currentView} onViewChange={setCurrentView} />
-        <main className="app-main">
-          {currentView === 'chat' ? <ChatPage /> : <SettingsPage />}
-        </main>
-      </div>
+    <div className="flex h-screen flex-col bg-gray-50 dark:bg-gray-900">
+      <Header currentView={currentView} onViewChange={setCurrentView} />
+      <main className="flex-1 overflow-hidden">
+        {currentView === 'chat' ? <ChatPage /> : <SettingsPage />}
+      </main>
     </div>
   );
 };

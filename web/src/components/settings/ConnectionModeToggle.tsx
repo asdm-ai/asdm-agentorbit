@@ -1,6 +1,7 @@
 import React from 'react';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { getChatService } from '../../services/chatService';
+import { GlobeIcon, LightningIcon } from '../../icons';
 
 export const ConnectionModeToggle: React.FC = () => {
   const { connectionMode, setConnectionMode, apiBaseUrl } = useSettingsStore();
@@ -44,53 +45,91 @@ export const ConnectionModeToggle: React.FC = () => {
     }
   };
 
-  const getStatusColor = () => {
+  const getStatusConfig = () => {
     switch (wsStatus) {
       case 'CONNECTED':
-        return 'text-green-500';
+        return {
+          color: 'bg-green-500',
+          textColor: 'text-green-600 dark:text-green-400',
+          bgColor: 'bg-green-50 dark:bg-green-500/10',
+          label: '已连接'
+        };
       case 'CONNECTING':
-        return 'text-yellow-500';
+        return {
+          color: 'bg-yellow-500',
+          textColor: 'text-yellow-600 dark:text-yellow-400',
+          bgColor: 'bg-yellow-50 dark:bg-yellow-500/10',
+          label: '连接中'
+        };
       case 'DISCONNECTED':
       case 'CLOSING':
-        return 'text-red-500';
+        return {
+          color: 'bg-red-500',
+          textColor: 'text-red-600 dark:text-red-400',
+          bgColor: 'bg-red-50 dark:bg-red-500/10',
+          label: '已断开'
+        };
       default:
-        return 'text-gray-500';
+        return {
+          color: 'bg-gray-400',
+          textColor: 'text-gray-500 dark:text-gray-400',
+          bgColor: 'bg-gray-50 dark:bg-gray-500/10',
+          label: '未初始化'
+        };
     }
   };
 
+  const statusConfig = getStatusConfig();
+
   return (
-    <div className="flex items-center space-x-4">
-      <div className="flex items-center space-x-2">
-        <span className="text-sm font-medium text-gray-700 dark:text-gray-300">连接模式:</span>
-        <div className="flex rounded-md shadow-sm">
-          <button
-            onClick={() => handleModeChange('http')}
-            className={`px-3 py-1.5 text-sm font-medium rounded-l-md border ${
-              connectionMode === 'http'
-                ? 'bg-blue-500 text-white border-blue-500'
-                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700'
-            }`}
-          >
+    <div className="flex items-center gap-3">
+      {/* Mode Toggle */}
+      <div className="inline-flex p-0.5 bg-gray-100 dark:bg-gray-800">
+        <button
+          onClick={() => handleModeChange('http')}
+          className={`relative px-3 py-1.5 text-xs font-medium transition-all duration-200 ${
+            connectionMode === 'http'
+              ? 'text-brand-700 dark:text-brand-300'
+              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+          }`}
+        >
+          {connectionMode === 'http' && (
+            <span className="absolute inset-0 bg-white dark:bg-gray-700 shadow-sm" />
+          )}
+          <span className="relative flex items-center gap-1.5">
+            <GlobeIcon className="w-3.5 h-3.5" />
             HTTP
-          </button>
-          <button
-            onClick={() => handleModeChange('ws')}
-            className={`px-3 py-1.5 text-sm font-medium rounded-r-md border border-l-0 ${
-              connectionMode === 'ws'
-                ? 'bg-blue-500 text-white border-blue-500'
-                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700'
-            }`}
-          >
-            WebSocket
-          </button>
-        </div>
+          </span>
+        </button>
+        <button
+          onClick={() => handleModeChange('ws')}
+          className={`relative px-3 py-1.5 text-xs font-medium transition-all duration-200 ${
+            connectionMode === 'ws'
+              ? 'text-brand-700 dark:text-brand-300'
+              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+          }`}
+        >
+          {connectionMode === 'ws' && (
+            <span className="absolute inset-0 bg-white dark:bg-gray-700 shadow-sm" />
+          )}
+          <span className="relative flex items-center gap-1.5">
+            <LightningIcon className="w-3.5 h-3.5" />
+            WS
+          </span>
+        </button>
       </div>
 
+      {/* WebSocket Status Indicator */}
       {connectionMode === 'ws' && (
-        <div className="flex items-center space-x-2">
-          <div className={`w-2 h-2 rounded-full ${getStatusColor()}`} />
-          <span className={`text-xs font-medium ${getStatusColor()}`}>
-            {wsStatus === 'CONNECTED' ? '已连接' : wsStatus}
+        <div className={`inline-flex items-center gap-2 px-2.5 py-1 ${statusConfig.bgColor} transition-colors`}>
+          <span className="relative flex h-2 w-2">
+            {wsStatus === 'CONNECTED' && (
+              <span className={`animate-ping absolute inline-flex h-full w-full ${statusConfig.color} opacity-75`}></span>
+            )}
+            <span className={`relative inline-flex h-2 w-2 ${statusConfig.color}`}></span>
+          </span>
+          <span className={`text-xs font-medium ${statusConfig.textColor}`}>
+            {statusConfig.label}
           </span>
         </div>
       )}
