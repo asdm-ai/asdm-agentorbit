@@ -10,9 +10,16 @@ export interface AppProps {
 export const App: React.FC<AppProps> = () => {
   const [currentView, setCurrentView] = useState<'chat' | 'settings'>('chat');
 
+  // 检查是否为嵌入模式
+  const isEmbeddingMode = (() => {
+    const params = new URLSearchParams(window.location.search);
+    const embedding = params.get('embedding');
+    return embedding === 'true' || embedding === '1';
+  })();
+
   return (
     <div className="flex h-screen flex-col bg-gray-50 dark:bg-gray-900">
-      <Header currentView={currentView} onViewChange={setCurrentView} />
+      {!isEmbeddingMode && <Header currentView={currentView} onViewChange={setCurrentView} />}
       <main className="flex-1 overflow-hidden">
         {currentView === 'chat' ? <ChatPage /> : <SettingsPage />}
       </main>

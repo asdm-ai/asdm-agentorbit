@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ChatContainer } from '../components/chat/ChatContainer';
 import { MessageList } from '../components/chat/MessageList';
 import { MessageInput } from '../components/chat/MessageInput';
@@ -21,6 +21,13 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
   const { sendMessage, isLoading, isStreaming } = useChat();
   const { currentSession, createSession, currentSessionId } = useChatStore();
 
+  // 解析嵌入模式参数
+  const isEmbeddingMode = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const embedding = params.get('embedding');
+    return embedding === 'true' || embedding === '1';
+  })[0];
+
   // 初始化时创建默认会话
   useEffect(() => {
     if (!currentSessionId) {
@@ -40,6 +47,33 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
   };
 
   const messageCount = currentSession?.messages?.length || 0;
+
+  // 嵌入模式：只显示对话区域
+  if (isEmbeddingMode) {
+    return (
+      <div className="flex h-full flex-col overflow-hidden bg-gray-50 dark:bg-gray-900">
+        <ChatContainer>
+          <MessageList messages={currentSession?.messages || []} />
+          <MessageInput
+            onSend={handleSendMessage}
+            disabled={isLoading || isStreaming}
+          />
+        </ChatContainer>
+
+        {/* Loading Overlay */}
+        {(isLoading || isStreaming) && (
+          <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-20">
+            <div className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-gray-800 shadow-lg border border-gray-200 dark:border-gray-700">
+              <div className="h-3 w-3 border-2 border-brand-200 border-t-brand-600 animate-spin"></div>
+              <span className="text-sm text-gray-600 dark:text-gray-300">
+                {isStreaming ? '正在生成回复...' : '处理中...'}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
