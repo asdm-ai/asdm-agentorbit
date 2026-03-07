@@ -3,6 +3,7 @@ import type { Message } from '../../types/chat';
 import { StreamingMessage } from './StreamingMessage';
 import { ToolCallDisplay } from './ToolCallDisplay';
 import { AttachmentDisplay } from './AttachmentDisplay';
+import { MarkdownRenderer } from './MarkdownRenderer';
 import { UserCircleIcon, LightningIcon } from '../../icons';
 
 export interface MessageItemProps {
@@ -39,12 +40,14 @@ export const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
           <div className={`leading-relaxed text-gray-900 dark:text-gray-100 ${isUser ? 'text-right' : ''}`}>
             {message.isStreaming ? (
               <StreamingMessage content={message.content} isStreaming={message.isStreaming} />
-            ) : (
-              <div className={`prose prose-sm dark:prose-invert ${isUser ? 'text-right' : 'max-w-none'}`}>
-                <p className={`whitespace-pre-wrap break-words m-0 font-outfit ${isUser ? 'inline-block text-left' : ''}`}>
+            ) : isUser ? (
+              <div className="prose prose-sm dark:prose-invert max-w-none inline-block text-left">
+                <p className="whitespace-pre-wrap break-words m-0 font-mono">
                   {message.content}
                 </p>
               </div>
+            ) : (
+              <MarkdownRenderer content={message.content} />
             )}
           </div>
 
