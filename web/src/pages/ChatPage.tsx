@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { ChatContainer } from '../components/chat/ChatContainer';
 import { MessageList } from '../components/chat/MessageList';
 import { MessageInput } from '../components/chat/MessageInput';
@@ -22,11 +22,11 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
   const { currentSession, createSession, currentSessionId } = useChatStore();
 
   // 解析嵌入模式参数
-  const isEmbeddingMode = useState(() => {
+  const isEmbeddingMode = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
     const embedding = params.get('embedding');
     return embedding === 'true' || embedding === '1';
-  })[0];
+  }, []);
 
   // 初始化时创建默认会话
   useEffect(() => {

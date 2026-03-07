@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Header } from './components/layout/Header';
 import { ChatPage } from './pages/ChatPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -11,11 +11,11 @@ export const App: React.FC<AppProps> = () => {
   const [currentView, setCurrentView] = useState<'chat' | 'settings'>('chat');
 
   // 检查是否为嵌入模式
-  const isEmbeddingMode = (() => {
+  const isEmbeddingMode = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
     const embedding = params.get('embedding');
     return embedding === 'true' || embedding === '1';
-  })();
+  }, []);
 
   return (
     <div className="flex h-screen flex-col bg-gray-50 dark:bg-gray-900">
