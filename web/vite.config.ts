@@ -75,8 +75,13 @@ setupCleanupHandlers();
 // Save current PID
 savePid();
 
+// Base path for deployment (e.g., '/_digidev' for production subpath)
+// Set VITE_BASE_PATH environment variable for custom base path
+const BASE_PATH = process.env.VITE_BASE_PATH || '/';
+
 // https://vitejs.dev/config/
 export default defineConfig({
+  base: BASE_PATH,
   plugins: [
     react(),
     svgr({

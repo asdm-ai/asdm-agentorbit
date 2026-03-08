@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { BoltIcon, ChevronDownIcon, CheckLineIcon, RefreshIcon } from '../../icons';
 
+// Get base URL for subpath deployment support
+const BASE_URL = import.meta.env.BASE_URL.replace(/\/$/, '');
+
 export interface Model {
   id: string;
   name: string;
@@ -29,7 +32,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
 
   const fetchModels = async () => {
     try {
-      const response = await fetch('/api/config/models');
+      const response = await fetch(`${BASE_URL}/api/config/models`);
       const result = await response.json();
       if (result.success && result.data?.models) {
         setModels(result.data.models);

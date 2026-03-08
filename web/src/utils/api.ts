@@ -2,7 +2,9 @@
 
 import type { ApiResponse, StreamEvent } from '@/types';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+// Use Vite's BASE_URL for subpath deployment support
+// BASE_URL is automatically set from vite.config.ts `base` option
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.BASE_URL.replace(/\/$/, '');
 
 /**
  * Make a POST request to the API

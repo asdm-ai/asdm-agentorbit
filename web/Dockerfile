@@ -1,6 +1,9 @@
 # Stage 1: Build
 FROM node:22-alpine AS builder
 
+# Build argument for base path (e.g., '/_digidev' for subpath deployment)
+ARG BASE_PATH=/
+
 # Install pnpm
 RUN corepack enable && corepack prepare pnpm@8.15.0 --activate
 
@@ -16,9 +19,9 @@ RUN pnpm install
 # Copy web source
 COPY web/ ./web/
 
-# Build
+# Build with base path
 WORKDIR /app/web
-RUN pnpm build
+RUN VITE_BASE_PATH=${BASE_PATH} pnpm build
 
 # Stage 2: Production
 FROM nginx:alpine

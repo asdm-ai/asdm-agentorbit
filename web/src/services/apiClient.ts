@@ -392,8 +392,10 @@ export function getApiClient(): ApiClient {
   if (!apiClientInstance) {
     // 从 localStorage 或环境变量获取配置
     const storedBaseUrl = localStorage.getItem('settings-storage');
-    // 生产环境默认使用空字符串（通过 nginx 代理），开发环境使用 localhost:3001
-    const defaultBaseUrl = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:3001' : '');
+    // BASE_URL is automatically set from vite.config.ts `base` option (e.g., '/_digidev' for subpath)
+    // 生产环境默认使用 BASE_URL（通过 nginx 代理），开发环境使用 localhost:3001
+    const baseFromVite = import.meta.env.BASE_URL.replace(/\/$/, '');
+    const defaultBaseUrl = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:3001' : baseFromVite);
     let apiBaseUrl = storedBaseUrl
       ? JSON.parse(storedBaseUrl).state?.apiBaseUrl || defaultBaseUrl
       : defaultBaseUrl;
@@ -401,7 +403,7 @@ export function getApiClient(): ApiClient {
     // 生产环境：忽略 localStorage 中缓存的 localhost 地址
     const isDev = import.meta.env.DEV;
     if (!isDev && apiBaseUrl && (apiBaseUrl.includes('localhost') || apiBaseUrl.includes('127.0.0.1'))) {
-      apiBaseUrl = '';
+      apiBaseUrl = baseFromVite;
     }
 
     apiClientInstance = new ApiClient(apiBaseUrl);

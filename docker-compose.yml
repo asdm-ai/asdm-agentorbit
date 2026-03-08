@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: web/Dockerfile
+      args:
+        BASE_PATH: ${BASE_PATH:-/}
     image: asdmimages.azurecr.io/openclaw-channel/asdm-openclaw-channel-web
     container_name: asdm-openclaw-channel-web
     ports:

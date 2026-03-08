@@ -4,6 +4,9 @@ import { useSettingsStore } from '../stores/settingsStore';
 import { getChatService } from '../services/chatService';
 import type { SendMessageOptions, ToolCall, Attachment } from '../types/chat';
 
+// Get base URL for subpath deployment support
+const BASE_URL = import.meta.env.BASE_URL.replace(/\/$/, '');
+
 /**
  * Chat Hook - 处理消息发送和流式响应
  */
@@ -29,7 +32,7 @@ export const useChat = () => {
     const chatService = getChatService();
     const isDev = import.meta.env.DEV;
 
-    console.log('[useChat] Initializing - connectionMode:', connectionMode, 'apiBaseUrl:', apiBaseUrl, 'isDev:', isDev);
+    console.log('[useChat] Initializing - connectionMode:', connectionMode, 'apiBaseUrl:', apiBaseUrl, 'isDev:', isDev, 'BASE_URL:', BASE_URL);
 
     // 如果是 WebSocket 模式,更新配置并连接
     if (connectionMode === 'ws') {
@@ -44,9 +47,9 @@ export const useChat = () => {
         if (apiBaseUrl && !apiBaseUrl.includes('localhost') && !apiBaseUrl.includes('127.0.0.1')) {
           wsUrl = apiBaseUrl.replace('http://', 'ws://').replace('https://', 'wss://') + '/ws';
         } else {
-          // 使用当前页面的 host
+          // 使用当前页面的 host，并添加 BASE_URL 前缀（支持 subpath）
           const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-          wsUrl = `${protocol}//${window.location.host}/ws`;
+          wsUrl = `${protocol}//${window.location.host}${BASE_URL}/ws`;
         }
       }
       

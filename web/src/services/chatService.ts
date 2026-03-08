@@ -388,10 +388,11 @@ let chatServiceInstance: ChatService | null = null;
 
 export function getChatService(): ChatService {
   if (!chatServiceInstance) {
-    // 生产环境使用空字符串（通过 nginx 代理），开发环境使用 localhost:3001
+    // BASE_URL is automatically set from vite.config.ts `base` option (e.g., '/_digidev' for subpath)
+    const baseFromVite = import.meta.env.BASE_URL.replace(/\/$/, '');
     const isDev = import.meta.env.DEV;
-    const httpBaseUrl = import.meta.env.VITE_API_BASE_URL || (isDev ? 'http://localhost:3001' : '');
-    const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL || (isDev ? 'ws://localhost:3001' : '');
+    const httpBaseUrl = import.meta.env.VITE_API_BASE_URL || (isDev ? 'http://localhost:3001' : baseFromVite);
+    const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL || (isDev ? 'ws://localhost:3001' : baseFromVite);
     
     chatServiceInstance = new ChatService({
       mode: 'http',

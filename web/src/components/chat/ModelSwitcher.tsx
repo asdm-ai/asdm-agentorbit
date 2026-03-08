@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { ChevronDownIcon } from '../../icons';
 
+// Get base URL for subpath deployment support
+const BASE_URL = import.meta.env.BASE_URL.replace(/\/$/, '');
+
 export interface Model {
   id: string;
   name: string;
@@ -21,7 +24,7 @@ export const ModelSwitcher: React.FC = () => {
   const fetchModels = async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/config/models');
+      const response = await fetch(`${BASE_URL}/api/config/models`);
       const result = await response.json();
       if (result.success && result.data?.models) {
         setModels(result.data.models);

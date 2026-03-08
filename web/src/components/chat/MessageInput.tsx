@@ -5,6 +5,9 @@ import { FileIcon, CloseIcon, SendIcon, LoaderIcon } from '../../icons';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { getChatService } from '../../services/chatService';
 
+// Get base URL for subpath deployment support
+const BASE_URL = import.meta.env.BASE_URL.replace(/\/$/, '');
+
 export interface MessageInputProps {
   onSend?: (message: string, attachments?: Attachment[]) => void;
   disabled?: boolean;
@@ -94,7 +97,7 @@ export const MessageInput: React.FC<MessageInputProps> = ({ onSend, disabled = f
     const formData = new FormData();
     formData.append('file', file);
 
-    const response = await fetch('/api/upload', {
+    const response = await fetch(`${BASE_URL}/api/upload`, {
       method: 'POST',
       body: formData,
     });
