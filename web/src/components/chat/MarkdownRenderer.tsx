@@ -22,7 +22,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
     document.documentElement.classList.contains('dark');
 
   return (
-    <div className={`markdown-body font-mono text-[15px] leading-7 ${className}`}>
+    <div className={`markdown-body font-mono text-[15px] leading-5 ${className}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -50,7 +50,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
                       paddingBottom: '1rem',
                       fontSize: '0.875rem',
                       fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-                      lineHeight: '1.7',
+                      lineHeight: '1.5',
                     }}
                     codeTagProps={{
                       style: {
@@ -78,21 +78,27 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
           
           // 段落
           p({ children }) {
-            return <p className="my-3 leading-7 text-gray-800 dark:text-gray-200 font-mono">{children}</p>;
+            return <p className="my-3 text-gray-800 dark:text-gray-200 font-mono">{children}</p>;
           },
           
-          // 标题
+          // 标题 - 统一字体大小，通过粗细区分
           h1({ children }) {
-            return <h1 className="text-2xl font-bold my-5 mt-8 first:mt-0 text-gray-900 dark:text-white tracking-tight font-mono">{children}</h1>;
+            return <h1 className="font-bold my-5 mt-8 first:mt-0 text-gray-900 dark:text-white tracking-tight font-mono">{children}</h1>;
           },
           h2({ children }) {
-            return <h2 className="text-xl font-bold my-4 mt-6 first:mt-0 text-gray-900 dark:text-white tracking-tight font-mono">{children}</h2>;
+            return <h2 className="font-bold my-4 mt-6 first:mt-0 text-gray-900 dark:text-white tracking-tight font-mono">{children}</h2>;
           },
           h3({ children }) {
-            return <h3 className="text-lg font-semibold my-3 mt-5 first:mt-0 text-gray-900 dark:text-white font-mono">{children}</h3>;
+            return <h3 className="font-semibold my-3 mt-5 first:mt-0 text-gray-900 dark:text-white font-mono">{children}</h3>;
           },
           h4({ children }) {
-            return <h4 className="text-base font-semibold my-3 mt-4 first:mt-0 text-gray-900 dark:text-white font-mono">{children}</h4>;
+            return <h4 className="font-semibold my-3 mt-4 first:mt-0 text-gray-900 dark:text-white font-mono">{children}</h4>;
+          },
+          h5({ children }) {
+            return <h5 className="font-medium my-3 mt-4 first:mt-0 text-gray-900 dark:text-white font-mono">{children}</h5>;
+          },
+          h6({ children }) {
+            return <h6 className="font-medium my-3 mt-4 first:mt-0 text-gray-700 dark:text-gray-300 font-mono">{children}</h6>;
           },
           
           // 列表
@@ -103,7 +109,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
             return <ol className="list-decimal list-outside ml-6 my-4 space-y-1.5 text-gray-800 dark:text-gray-200 font-mono">{children}</ol>;
           },
           li({ children }) {
-            return <li className="leading-7 pl-1 font-mono">{children}</li>;
+            return <li className="pl-1 font-mono">{children}</li>;
           },
           
           // 引用
