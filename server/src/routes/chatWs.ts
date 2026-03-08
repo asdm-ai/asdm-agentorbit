@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { Server as HTTPServer } from 'http';
-import { WebSocket as WSWebSocket } from 'ws';
+import { WebSocket as WSWebSocket, Server as WSServerType } from 'ws';
+import { createRequire } from 'module';
 import {
   OpenClawWs,
   OpenClawWsOptions,
@@ -15,11 +16,12 @@ import { createLogger } from '../utils/logger.js';
 const router: Router = Router();
 const log = createLogger('WS');
 
-// Dynamic import for WebSocket Server
+// Use require in ES Module context for ws.Server
+const require = createRequire(import.meta.url);
 const { Server: WSServer } = require('ws');
 
 // WebSocket server instance
-let wss: any | null = null;
+let wss: WSServerType | null = null;
 
 // Client connection management
 const clients = new Map<WSWebSocket, { id: string; sessionId?: string; currentRunId?: string }>();
@@ -117,7 +119,7 @@ export function initializeWebSocket(server: HTTPServer): void {
   // Initialize Gateway WebSocket connection
   initializeGatewayConnection();
 
-  wss.on('connection', (ws: WSWebSocket, req: any) => {
+  wss!.on('connection', (ws: WSWebSocket, req: any) => {
     const clientId = generateClientId();
     const clientIp = req?.socket?.remoteAddress || 'unknown';
     clients.set(ws, { id: clientId });

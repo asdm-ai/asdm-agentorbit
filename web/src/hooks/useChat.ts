@@ -28,21 +28,37 @@ export const useChat = () => {
   useEffect(() => {
     const chatService = getChatService();
 
+    // 生产环境：忽略 localStorage 中缓存的 localhost 地址
+    let effectiveApiBaseUrl = apiBaseUrl;
+    const isDev = import.meta.env.DEV;
+    if (!isDev && apiBaseUrl && (apiBaseUrl.includes('localhost') || apiBaseUrl.includes('127.0.0.1'))) {
+      effectiveApiBaseUrl = '';
+    }
+
+    console.log('[useChat] Initializing - connectionMode:', connectionMode, 'apiBaseUrl:', effectiveApiBaseUrl);
+
     // 如果是 WebSocket 模式,更新配置并连接
     if (connectionMode === 'ws') {
-      const wsUrl = apiBaseUrl.replace('http://', 'ws://').replace('https://', 'wss://') + '/ws';
+      // 生产环境：使用当前页面的 host 构建 WebSocket URL
+      // 开发环境：使用 apiBaseUrl 或 localhost:3001
+      let wsUrl: string;
+      if (effectiveApiBaseUrl) {
+        wsUrl = effectiveApiBaseUrl.replace('http://', 'ws://').replace('https://', 'wss://') + '/ws';
+      } else {
+        // 生产环境：使用当前页面的 host
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        wsUrl = `${protocol}//${window.location.host}/ws`;
+      }
+      console.log('[useChat] Connecting to WebSocket:', wsUrl);
+      // switchMode 已经会调用 connect()，不需要再调用 connectWS()
       chatService.switchMode('ws', wsUrl);
-      chatService.connectWS();
     } else {
       chatService.switchMode('http');
-      chatService.disconnectWS();
     }
 
     return () => {
       // 清理时断开 WebSocket 连接
-      if (connectionMode === 'ws') {
-        chatService.disconnectWS();
-      }
+      chatService.disconnectWS();
     };
   }, [connectionMode, apiBaseUrl]);
 

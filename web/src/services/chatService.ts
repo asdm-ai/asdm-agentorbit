@@ -148,10 +148,14 @@ export class ChatService {
    * 切换连接模式
    */
   switchMode(mode: ConnectionMode, wsBaseUrl?: string): void {
-    if (mode === this.mode) return;
+    // 如果已经是相同模式且 WS 已连接，跳过
+    if (mode === this.mode && mode === 'ws' && this.wsClient) {
+      console.log('[ChatService] Already in WS mode, skipping');
+      return;
+    }
 
     // 断开旧的连接
-    if (this.wsClient && this.mode === 'ws') {
+    if (this.wsClient) {
       this.wsClient.disconnect();
       this.wsClient = null;
     }
@@ -161,9 +165,12 @@ export class ChatService {
 
     // 如果切换到 WebSocket 模式
     if (mode === 'ws' && wsBaseUrl) {
+      console.log('[ChatService] Switching to WS mode, URL:', wsBaseUrl);
       this.wsClient = new WSClient(wsBaseUrl);
       this.setupWSMessageHandlers();
       this.wsClient.connect();
+    } else if (mode === 'ws') {
+      console.warn('[ChatService] Switching to WS mode but no wsBaseUrl provided');
     }
   }
 
@@ -376,10 +383,15 @@ let chatServiceInstance: ChatService | null = null;
 
 export function getChatService(): ChatService {
   if (!chatServiceInstance) {
+    // 生产环境使用空字符串（通过 nginx 代理），开发环境使用 localhost:3001
+    const isDev = import.meta.env.DEV;
+    const httpBaseUrl = import.meta.env.VITE_API_BASE_URL || (isDev ? 'http://localhost:3001' : '');
+    const wsBaseUrl = import.meta.env.VITE_WS_BASE_URL || (isDev ? 'ws://localhost:3001' : '');
+    
     chatServiceInstance = new ChatService({
       mode: 'http',
-      httpBaseUrl: 'http://localhost:3001',
-      wsBaseUrl: 'ws://localhost:3001',
+      httpBaseUrl,
+      wsBaseUrl,
     });
   }
   return chatServiceInstance;

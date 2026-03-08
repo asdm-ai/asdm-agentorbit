@@ -31,16 +31,26 @@ export const ConnectionModeToggle: React.FC = () => {
 
     if (newMode === 'ws') {
       // 切换到 WebSocket 模式
-      const wsUrl = apiBaseUrl.replace('http://', 'ws://').replace('https://', 'wss://') + '/ws';
+      // 生产环境：忽略 localStorage 中缓存的 localhost 地址
+      let effectiveApiBaseUrl = apiBaseUrl;
+      const isDev = import.meta.env.DEV;
+      if (!isDev && apiBaseUrl && (apiBaseUrl.includes('localhost') || apiBaseUrl.includes('127.0.0.1'))) {
+        effectiveApiBaseUrl = '';
+      }
+
+      let wsUrl: string;
+      if (effectiveApiBaseUrl) {
+        wsUrl = effectiveApiBaseUrl.replace('http://', 'ws://').replace('https://', 'wss://') + '/ws';
+      } else {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        wsUrl = `${protocol}//${window.location.host}/ws`;
+      }
+      // switchMode 已经会调用 connect()
       chatService.switchMode('ws', wsUrl);
-      setTimeout(() => {
-        chatService.connectWS();
-        setConnectionMode('ws');
-      }, 100);
+      setConnectionMode('ws');
     } else {
       // 切换到 HTTP 模式
       chatService.switchMode('http');
-      chatService.disconnectWS();
       setConnectionMode('http');
     }
   };

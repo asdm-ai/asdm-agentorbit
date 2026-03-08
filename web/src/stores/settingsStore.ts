@@ -47,9 +47,9 @@ export interface SettingsState {
 }
 
 const initialState = {
-  // API 配置
-  apiBaseUrl: 'http://localhost:3001',
-  gatewayUrl: 'ws://localhost:18789',
+  // API 配置 - 生产环境使用空字符串，通过 nginx 代理
+  apiBaseUrl: import.meta.env.VITE_API_BASE_URL || '',
+  gatewayUrl: import.meta.env.VITE_GATEWAY_URL || '',
   gatewayToken: '',
 
   // 连接模式

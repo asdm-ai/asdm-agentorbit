@@ -1,0 +1,49 @@
+# Dependencies
+**/node_modules
+node_modules
+.pnpm-store
+
+# Build outputs
+dist
+build
+
+# Logs
+logs
+*.log
+
+# Environment files (will be injected via docker-compose)
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Git
+.git
+.gitignore
+
+# Docker
+Dockerfile*
+docker-compose*.yml
+.dockerignore
+
+# Documentation
+*.md
+!README.md
+
+# Test
+coverage
+.nyc_output
+
+# Misc
+*.tgz
+.npm
+.eslintcache

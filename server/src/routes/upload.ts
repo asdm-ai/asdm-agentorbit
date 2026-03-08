@@ -92,7 +92,7 @@ export const serveUploads = (app: express.Application) => {
   app.use('/uploads', (_req: Request, res: Response, next: (err?: unknown) => void) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     next();
-  }, require('express').static(uploadDir));
+  }, express.static(uploadDir));
 };
 
 export default uploadRouter;
