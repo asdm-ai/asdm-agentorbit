@@ -27,30 +27,30 @@ export const useChat = () => {
   // 初始化 Chat Service
   useEffect(() => {
     const chatService = getChatService();
-
-    // 生产环境：忽略 localStorage 中缓存的 localhost 地址
-    let effectiveApiBaseUrl = apiBaseUrl;
     const isDev = import.meta.env.DEV;
-    if (!isDev && apiBaseUrl && (apiBaseUrl.includes('localhost') || apiBaseUrl.includes('127.0.0.1'))) {
-      effectiveApiBaseUrl = '';
-    }
 
-    console.log('[useChat] Initializing - connectionMode:', connectionMode, 'apiBaseUrl:', effectiveApiBaseUrl);
+    console.log('[useChat] Initializing - connectionMode:', connectionMode, 'apiBaseUrl:', apiBaseUrl, 'isDev:', isDev);
 
     // 如果是 WebSocket 模式,更新配置并连接
     if (connectionMode === 'ws') {
-      // 生产环境：使用当前页面的 host 构建 WebSocket URL
-      // 开发环境：使用 apiBaseUrl 或 localhost:3001
       let wsUrl: string;
-      if (effectiveApiBaseUrl) {
-        wsUrl = effectiveApiBaseUrl.replace('http://', 'ws://').replace('https://', 'wss://') + '/ws';
-      } else {
-        // 生产环境：使用当前页面的 host
+      
+      if (isDev) {
+        // 开发环境：通过 Vite 代理连接，使用当前页面的 host
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         wsUrl = `${protocol}//${window.location.host}/ws`;
+      } else {
+        // 生产环境：检查是否需要忽略 localhost 地址
+        if (apiBaseUrl && !apiBaseUrl.includes('localhost') && !apiBaseUrl.includes('127.0.0.1')) {
+          wsUrl = apiBaseUrl.replace('http://', 'ws://').replace('https://', 'wss://') + '/ws';
+        } else {
+          // 使用当前页面的 host
+          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          wsUrl = `${protocol}//${window.location.host}/ws`;
+        }
       }
+      
       console.log('[useChat] Connecting to WebSocket:', wsUrl);
-      // switchMode 已经会调用 connect()，不需要再调用 connectWS()
       chatService.switchMode('ws', wsUrl);
     } else {
       chatService.switchMode('http');

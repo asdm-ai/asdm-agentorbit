@@ -37,6 +37,7 @@ export class ChatService {
   private mode: ConnectionMode;
   private httpClient: ApiClient;
   private wsClient: WSClient | null = null;
+  private wsBaseUrl: string | undefined;
   private currentStream: {
     onToken?: (token: string) => void;
     onToolCall?: (toolCall: any) => void;
@@ -148,10 +149,13 @@ export class ChatService {
    * 切换连接模式
    */
   switchMode(mode: ConnectionMode, wsBaseUrl?: string): void {
-    // 如果已经是相同模式且 WS 已连接，跳过
-    if (mode === this.mode && mode === 'ws' && this.wsClient) {
-      console.log('[ChatService] Already in WS mode, skipping');
-      return;
+    // 如果已经是相同模式且 WS 已连接且 URL 相同，跳过
+    if (mode === this.mode && mode === 'ws' && this.wsClient && this.wsBaseUrl === wsBaseUrl) {
+      const state = this.wsClient.readyState;
+      if (state === 'OPEN' || state === 'CONNECTING') {
+        console.log('[ChatService] Already connected/connecting to WS, skipping');
+        return;
+      }
     }
 
     // 断开旧的连接
@@ -162,6 +166,7 @@ export class ChatService {
 
     // 设置新模式
     this.mode = mode;
+    this.wsBaseUrl = wsBaseUrl;
 
     // 如果切换到 WebSocket 模式
     if (mode === 'ws' && wsBaseUrl) {
