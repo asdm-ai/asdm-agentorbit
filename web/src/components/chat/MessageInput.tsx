@@ -1,9 +1,9 @@
-import React, { useState, KeyboardEvent, FormEvent, useEffect } from 'react';
+import React, { useState, KeyboardEvent, FormEvent } from 'react';
 import { Attachment } from '../../types/chat';
 import { AttachmentUpload } from './AttachmentUpload';
 import { FileIcon, CloseIcon, SendIcon, LoaderIcon } from '../../icons';
 import { useSettingsStore } from '../../stores/settingsStore';
-import { getChatService } from '../../services/chatService';
+import { useWebSocketStatus } from '../../hooks/useWebSocketStatus';
 
 export interface MessageInputProps {
   onSend?: (message: string, attachments?: Attachment[]) => void;
@@ -15,26 +15,7 @@ export const MessageInput: React.FC<MessageInputProps> = ({ onSend, disabled = f
   const [message, setMessage] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const { connectionMode } = useSettingsStore();
-  const [wsStatus, setWsStatus] = useState<string>('NOT_INITIALIZED');
-
-  // 更新 WebSocket 连接状态
-  useEffect(() => {
-    const updateWSStatus = () => {
-      const chatService = getChatService();
-      setWsStatus(chatService.getWSConnectionState());
-    };
-
-    updateWSStatus();
-
-    let interval: ReturnType<typeof setInterval> | null = null;
-    if (connectionMode === 'ws') {
-      interval = setInterval(updateWSStatus, 1000);
-    }
-
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [connectionMode]);
+  const { status: wsStatus, handleReconnect } = useWebSocketStatus();
 
   // 获取状态配置
   const getStatusConfig = () => {
@@ -138,7 +119,11 @@ export const MessageInput: React.FC<MessageInputProps> = ({ onSend, disabled = f
         <div className="flex items-center justify-between mb-2 max-w-3xl mx-auto">
           <div className="flex items-center gap-3">
             {/* 连接状态指示器 */}
-            <div className={`inline-flex items-center gap-1.5 px-2 py-0.5 ${statusConfig.bgColor} transition-colors`}>
+            <div
+              onClick={handleReconnect}
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 ${statusConfig.bgColor} transition-colors ${connectionMode === 'ws' ? 'cursor-pointer hover:opacity-80' : ''}`}
+              title={connectionMode === 'ws' ? '点击重新连接' : ''}
+            >
               <span className="relative flex h-2 w-2">
                 {wsStatus === 'CONNECTED' && (
                   <span className={`animate-ping absolute inline-flex h-full w-full ${statusConfig.color} opacity-75`}></span>

@@ -1,30 +1,12 @@
 import React from 'react';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { getChatService } from '../../services/chatService';
+import { useWebSocketStatus } from '../../hooks/useWebSocketStatus';
 import { GlobeIcon, LightningIcon } from '../../icons';
 
 export const ConnectionModeToggle: React.FC = () => {
   const { connectionMode, setConnectionMode, apiBaseUrl } = useSettingsStore();
-  const [wsStatus, setWsStatus] = React.useState<string>('NOT_INITIALIZED');
-
-  React.useEffect(() => {
-    const updateWSStatus = () => {
-      const chatService = getChatService();
-      setWsStatus(chatService.getWSConnectionState());
-    };
-
-    updateWSStatus();
-
-    // 如果是 WebSocket 模式,定期更新状态
-    let interval: ReturnType<typeof setInterval> | null = null;
-    if (connectionMode === 'ws') {
-      interval = setInterval(updateWSStatus, 1000);
-    }
-
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [connectionMode]);
+  const { status: wsStatus, handleReconnect } = useWebSocketStatus();
 
   const handleModeChange = (newMode: 'http' | 'ws') => {
     const chatService = getChatService();
@@ -133,7 +115,11 @@ export const ConnectionModeToggle: React.FC = () => {
 
       {/* WebSocket Status Indicator */}
       {connectionMode === 'ws' && (
-        <div className={`inline-flex items-center gap-2 px-2.5 py-1 ${statusConfig.bgColor} transition-colors`}>
+        <div
+          onClick={handleReconnect}
+          className={`inline-flex items-center gap-2 px-2.5 py-1 ${statusConfig.bgColor} transition-colors cursor-pointer hover:opacity-80`}
+          title="点击重新连接"
+        >
           <span className="relative flex h-2 w-2">
             {wsStatus === 'CONNECTED' && (
               <span className={`animate-ping absolute inline-flex h-full w-full ${statusConfig.color} opacity-75`}></span>

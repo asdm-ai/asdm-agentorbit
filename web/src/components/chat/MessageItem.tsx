@@ -32,7 +32,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
         {/* Content */}
         <div className={`min-w-0 ${isUser ? 'flex-1' : 'flex-1'}`}>
           {/* Role label */}
-          <div className={`text-xs font-medium mb-1.5 ${isUser ? 'text-right' : ''} text-gray-500 dark:text-gray-400`}>
+          <div className={`text-xs font-mono font-semibold mb-1.5 ${isUser ? 'text-right' : ''} text-gray-500 dark:text-gray-400 tracking-tight`}>
             {isUser ? '你' : 'AI 助手'}
           </div>
 
