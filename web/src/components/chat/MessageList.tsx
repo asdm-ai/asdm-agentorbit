@@ -89,10 +89,13 @@ export const MessageList: React.FC<MessageListProps> = ({ messages }) => {
             </div>
           </div>
           <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2 font-outfit">
-            开始对话吧
+            DigiDev 数字分身
           </h3>
           <p className="text-base text-gray-500 dark:text-gray-400 max-w-sm mx-auto">
-            输入消息，与 AI 助手开始交流
+            基于OpenClaw的专业化AI助理
+          </p>
+          <p className="text-base text-gray-500 dark:text-gray-400 max-w-sm mx-auto">
+            懂你所想，知你所需
           </p>
         </div>
       </div>
