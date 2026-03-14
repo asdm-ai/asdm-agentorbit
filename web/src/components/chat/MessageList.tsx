@@ -89,7 +89,7 @@ export const MessageList: React.FC<MessageListProps> = ({ messages }) => {
             </div>
           </div>
           <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2 font-outfit">
-            DigiDev 数字分身
+            DigiWorker 数字分身
           </h3>
           <p className="text-base text-gray-500 dark:text-gray-400 max-w-sm mx-auto">
             基于OpenClaw的专业化AI助理
