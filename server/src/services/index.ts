@@ -100,6 +100,8 @@ export * from './openclaw-http.js';
 export * from './openclaw-ws.js';
 export * from './openclaw-client.js';
 export * from './gateway-tool-events.js';
+export * from './instance-storage.js';
+export * from './instance-manager.js';
 
 export type {
   AgentRunnerOptions,

@@ -18,7 +18,9 @@ import chatRouter from './routes/chat.js';
 import configRouter from './routes/config.js';
 import testRouter from './routes/test.js';
 import uploadRouter, { serveUploads } from './routes/upload.js';
+import instancesRouter from './routes/instances.js';
 import { initializeWebSocket, getConnectionStats, closeAllConnections } from './routes/chatWs.js';
+import { getInstanceStorage } from './services/instance-storage.js';
 
 // Get __dirname in ESM
 const __filename = fileURLToPath(import.meta.url);
@@ -198,6 +200,9 @@ app.use('/api/test', testRouter);
 app.use('/api/upload', uploadRouter);
 serveUploads(app);
 
+// Instance routes
+app.use('/api/instances', instancesRouter);
+
 // WebSocket 状态路由
 app.get('/api/ws/stats', (_req, res) => {
   const stats = getConnectionStats();
@@ -233,19 +238,32 @@ cleanupPort();
 // Save current PID
 savePid();
 
-// 初始化 WebSocket 服务器
-initializeWebSocket(httpServer);
+// 初始化并启动服务器
+async function startServer() {
+  try {
+    // 初始化实例存储
+    await getInstanceStorage().initialize();
 
-const server = httpServer.listen(PORT, () => {
-  log.info(`ASDM OpenClaw Channel Server running on port ${PORT}`);
-  log.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
-  log.info(`Gateway URL: ${process.env.OPENCLAW_GATEWAY_URL || 'http://localhost:18789'}`);
-  log.info(`WebSocket: ws://localhost:${PORT}/ws`);
-  log.info(`PID: ${process.pid}`);
-});
+    // 初始化 WebSocket 服务器
+    initializeWebSocket(httpServer);
 
-// Setup cleanup handlers
-setupCleanupHandlers(server);
+    const server = httpServer.listen(PORT, () => {
+      log.info(`ASDM OpenClaw Channel Server running on port ${PORT}`);
+      log.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
+      log.info(`Gateway URL: ${process.env.OPENCLAW_GATEWAY_URL || 'http://localhost:18789'}`);
+      log.info(`WebSocket: ws://localhost:${PORT}/ws`);
+      log.info(`PID: ${process.pid}`);
+    });
+
+    // Setup cleanup handlers
+    setupCleanupHandlers(server);
+  } catch (error) {
+    log.error('Failed to start server:', error);
+    process.exit(1);
+  }
+}
+
+startServer();
 
 export default app;
 

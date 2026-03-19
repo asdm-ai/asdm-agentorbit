@@ -1,0 +1,306 @@
+/**
+ * 实例管理 API 路由
+ */
+
+import express, { Request, Response } from 'express';
+import { getInstanceManager } from '../services/instance-manager.js';
+import { CreateInstanceRequest, ApiResponse, Instance } from '../types/instance.js';
+
+const router = express.Router();
+
+/**
+ * GET /api/instances
+ * 获取所有实例列表
+ */
+router.get('/', async (_req: Request, res: Response<ApiResponse<Instance[]>>) => {
+  try {
+    const manager = getInstanceManager();
+    const instances = await manager.getAllInstances();
+    
+    res.json({
+      success: true,
+      data: instances
+    });
+  } catch (error) {
+    console.error('Failed to get instances:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to get instances'
+    });
+  }
+});
+
+/**
+ * GET /api/instances/type/:type
+ * 按类型获取实例
+ */
+router.get('/type/:type', async (req: Request, res: Response<ApiResponse<Instance[]>>) => {
+  try {
+    const { type } = req.params;
+    
+    if (type !== 'docker' && type !== 'kubernetes') {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid deployment type'
+      });
+    }
+
+    const manager = getInstanceManager();
+    const instances = await manager.getInstancesByType(type as 'docker' | 'kubernetes');
+    
+    res.json({
+      success: true,
+      data: instances
+    });
+  } catch (error) {
+    console.error('Failed to get instances by type:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to get instances by type'
+    });
+  }
+});
+
+/**
+ * GET /api/instances/status/:status
+ * 按状态获取实例
+ */
+router.get('/status/:status', async (req: Request, res: Response<ApiResponse<Instance[]>>) => {
+  try {
+    const { status } = req.params;
+    const validStatuses = ['creating', 'running', 'stopped', 'error', 'terminated'];
+    
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid status'
+      });
+    }
+
+    const manager = getInstanceManager();
+    const instances = await manager.getInstancesByStatus(status as any);
+    
+    res.json({
+      success: true,
+      data: instances
+    });
+  } catch (error) {
+    console.error('Failed to get instances by status:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to get instances by status'
+    });
+  }
+});
+
+/**
+ * GET /api/instances/default
+ * 获取默认实例
+ */
+router.get('/default', async (_req: Request, res: Response<ApiResponse<Instance>>) => {
+  try {
+    const manager = getInstanceManager();
+    const instance = await manager.getDefaultInstance();
+    
+    if (!instance) {
+      return res.status(404).json({
+        success: false,
+        error: 'No default instance found'
+      });
+    }
+    
+    res.json({
+      success: true,
+      data: instance
+    });
+  } catch (error) {
+    console.error('Failed to get default instance:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to get default instance'
+    });
+  }
+});
+
+/**
+ * POST /api/instances
+ * 创建新实例
+ */
+router.post('/', async (req: Request<{}, {}, CreateInstanceRequest>, res: Response<ApiResponse<Instance>>) => {
+  try {
+    const { name, type, image, cpu, memory } = req.body;
+
+    // 验证请求体
+    if (!name || !type) {
+      return res.status(400).json({
+        success: false,
+        error: 'Name and type are required'
+      });
+    }
+
+    if (type !== 'docker' && type !== 'kubernetes') {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid deployment type. Must be "docker" or "kubernetes"'
+      });
+    }
+
+    const manager = getInstanceManager();
+
+    // 验证实例名称
+    if (!manager.validateInstanceName(name)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid instance name'
+      });
+    }
+
+    // 创建实例
+    const instance = await manager.createInstance({
+      name,
+      type,
+      image,
+      cpu,
+      memory
+    });
+
+    res.status(201).json({
+      success: true,
+      data: instance
+    });
+  } catch (error: any) {
+    console.error('Failed to create instance:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to create instance'
+    });
+  }
+});
+
+/**
+ * GET /api/instances/:id
+ * 获取实例详情
+ */
+router.get('/:id', async (req: Request<{ id: string }>, res: Response<ApiResponse<Instance>>) => {
+  try {
+    const { id } = req.params;
+    
+    const manager = getInstanceManager();
+    const instance = await manager.getInstanceById(id);
+    
+    if (!instance) {
+      return res.status(404).json({
+        success: false,
+        error: `Instance with ID ${id} not found`
+      });
+    }
+    
+    res.json({
+      success: true,
+      data: instance
+    });
+  } catch (error) {
+    console.error('Failed to get instance:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to get instance'
+    });
+  }
+});
+
+/**
+ * POST /api/instances/:id/start
+ * 启动实例
+ */
+router.post('/:id/start', async (req: Request<{ id: string }>, res: Response<ApiResponse<Instance>>) => {
+  try {
+    const { id } = req.params;
+    
+    const manager = getInstanceManager();
+    const instance = await manager.startInstance(id);
+    
+    res.json({
+      success: true,
+      data: instance
+    });
+  } catch (error: any) {
+    console.error('Failed to start instance:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to start instance'
+    });
+  }
+});
+
+/**
+ * POST /api/instances/:id/stop
+ * 停止实例
+ */
+router.post('/:id/stop', async (req: Request<{ id: string }>, res: Response<ApiResponse<Instance>>) => {
+  try {
+    const { id } = req.params;
+    
+    const manager = getInstanceManager();
+    const instance = await manager.stopInstance(id);
+    
+    res.json({
+      success: true,
+      data: instance
+    });
+  } catch (error: any) {
+    console.error('Failed to stop instance:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to stop instance'
+    });
+  }
+});
+
+/**
+ * DELETE /api/instances/:id
+ * 删除实例
+ */
+router.delete('/:id', async (req: Request<{ id: string }>, res: Response<ApiResponse<void>>) => {
+  try {
+    const { id } = req.params;
+    
+    const manager = getInstanceManager();
+    await manager.deleteInstance(id);
+    
+    res.json({
+      success: true
+    });
+  } catch (error: any) {
+    console.error('Failed to delete instance:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to delete instance'
+    });
+  }
+});
+
+/**
+ * POST /api/instances/:id/set-default
+ * 设置默认实例
+ */
+router.post('/:id/set-default', async (req: Request<{ id: string }>, res: Response<ApiResponse<Instance>>) => {
+  try {
+    const { id } = req.params;
+    
+    const manager = getInstanceManager();
+    const instance = await manager.setDefaultInstance(id);
+    
+    res.json({
+      success: true,
+      data: instance
+    });
+  } catch (error: any) {
+    console.error('Failed to set default instance:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to set default instance'
+    });
+  }
+});
+
+export default router;

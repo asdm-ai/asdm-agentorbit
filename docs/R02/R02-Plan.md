@@ -61,7 +61,107 @@
 
 ---
 
+## 进度概要
+
+| Phase | 任务 | 状态 | 备注 |
+|-------|------|------|------|
+| **Phase 0** | **OpenClaw 镜像构建** | ⏳ 待开始 | |
+| | 任务 0.1: 检查现有 Dockerfile | ⏳ 待开始 | 已存在 Dockerfile |
+| | 任务 0.2: 构建镜像并推送 ACR | ⏳ 待开始 | asdmimages.azurecr.io/openclaw/asdm-openclaw |
+| | 任务 0.3: 验证镜像 | ⏳ 待开始 | 健康检查和端口测试 |
+| **Phase 1** | **基础设施搭建** | ✅ 已完成 | |
+| | 任务 1.1: 实例数据模型设计 | ✅ 已完成 | TypeScript 类型系统完整 |
+| | 任务 1.2: 实例管理 API 设计 | ✅ 已完成 | 10 个 RESTful API 端点 |
+| | 任务 1.3: 实例存储层实现 | ✅ 已完成 | JSON 文件存储 |
+| **Phase 2** | **Docker 集成** | ⏳ 待开始 | |
+| | 任务 2.1: Docker 客户端封装 | ⏳ 待开始 | |
+| | 任务 2.2: Docker 实例生命周期管理 | ⏳ 待开始 | |
+| | 任务 2.3: Docker 持久化机制 | ⏳ 待开始 | |
+| | 任务 2.4: Docker 连接配置 | ⏳ 待开始 | |
+| **Phase 3** | **Kubernetes 集成** | ⏳ 待开始 | |
+| | 任务 3.1: Kubernetes 客户端封装 | ⏳ 待开始 | |
+| | 任务 3.2: Kubernetes 实例生命周期管理 | ⏳ 待开始 | |
+| | 任务 3.3: Kubernetes 持久化机制（PVC） | ⏳ 待开始 | |
+| | 任务 3.4: Kubernetes 部署清单 | ⏳ 待开始 | |
+| **Phase 4** | **前端实例管理界面** | ⏳ 待开始 | |
+| | 任务 4.1: 实例管理页面 | ⏳ 待开始 | |
+| | 任务 4.2: 创建实例表单 | ⏳ 待开始 | |
+| | 任务 4.3: 实例切换功能 | ⏳ 待开始 | |
+| | 任务 4.4: 状态监控展示 | ⏳ 待开始 | |
+| **Phase 5** | **连接集成与测试** | 🔶 部分完成 | |
+| | 任务 5.1: 实例连接集成 | 🔶 部分完成 | Gateway 连接已有，实例集成待实现 |
+| | 任务 5.2: 多实例会话管理 | 🔶 部分完成 | 会话 API 已有，实例隔离待实现 |
+| | 任务 5.3: 错误处理与重试 | ✅ 已完成 | 完善的错误处理机制 |
+| | 任务 5.4: 集成测试 | 🔶 部分完成 | API 测试已有，容器集成测试待实现 |
+| **Phase 6** | **生产环境优化** | 🔶 部分完成 | |
+| | 任务 6.1: 资源配置优化 | ⏳ 待开始 | |
+| | 任务 6.2: 安全加固 | 🔶 部分完成 | 认证机制已有，多租户待实现 |
+| | 任务 6.3: 监控与告警 | 🔶 部分完成 | 日志和健康检查已有，指标告警待实现 |
+| | 任务 6.4: 部署文档 | ✅ 已完成 | 完整文档 |
+
+**状态说明：** ✅ 已完成 | 🔶 部分完成 | ⏳ 待开始
+
+---
+
 ## 分阶段实施计划
+
+### Phase 0: OpenClaw 镜像构建
+
+**目标**：基于 openclaw 源码构建 Docker 镜像并推送到 Azure Container Registry
+
+**项目信息**：
+
+- **源码位置**：`/home/azureuser/source/openclaw/openclaw`
+- **版本**：2026.3.14
+- **技术栈**：Node.js 24 + pnpm 10.23.0 + TypeScript
+- **现有 Dockerfile**：`openclaw/Dockerfile`（已存在，无需创建）
+
+#### 任务 0.1: 检查现有 Dockerfile
+
+项目已有完整的 Dockerfile，特性包括：
+
+- 多阶段构建，基于 `node:24-bookworm`
+- 使用 pnpm 管理依赖
+- 非 root 用户（node）运行
+- 支持可选扩展（OPENCLAW_EXTENSIONS）
+- 支持浏览器自动化（OPENCLAW_INSTALL_BROWSER）
+- 健康检查端点：`/healthz`、`/readyz`
+- 端口：18789（Gateway）、18790（Bridge）
+
+#### 任务 0.2: 构建镜像并推送 ACR
+
+构建并推送镜像到 Azure Container Registry：
+
+- **镜像地址**：`asdmimages.azurecr.io/openclaw/asdm-openclaw`
+- **标签策略**：
+  - `latest` - 最新版本
+  - `v{version}` - 版本号（如 v2026.3.14）
+  - `{commit-sha}` - Git commit SHA（前7位）
+
+**可选构建参数**：
+
+| 参数 | 说明 |
+|------|------|
+| `OPENCLAW_EXTENSIONS` | 指定需要包含的扩展（如 openai,anthropic,telegram） |
+| `OPENCLAW_INSTALL_BROWSER` | 安装 Chromium 用于浏览器自动化 |
+| `OPENCLAW_INSTALL_DOCKER_CLI` | 安装 Docker CLI（沙箱模式） |
+
+#### 任务 0.3: 验证镜像
+
+验证构建的镜像：
+
+- 本地运行容器测试
+- 健康检查：访问 `/healthz` 端点
+- 端口连通性测试：18789 端口
+
+**验收标准**：
+
+- Dockerfile 构建成功
+- 镜像推送到 `asdmimages.azurecr.io/openclaw/asdm-openclaw:latest`
+- 容器启动后健康检查通过
+- Gateway 端口 18789 可访问
+
+---
 
 ### Phase 1: 基础设施搭建
 
