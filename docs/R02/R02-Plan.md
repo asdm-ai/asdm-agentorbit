@@ -65,10 +65,10 @@
 
 | Phase | 任务 | 状态 | 备注 |
 |-------|------|------|------|
-| **Phase 0** | **OpenClaw 镜像构建** | ⏳ 待开始 | |
-| | 任务 0.1: 检查现有 Dockerfile | ⏳ 待开始 | 已存在 Dockerfile |
-| | 任务 0.2: 构建镜像并推送 ACR | ⏳ 待开始 | asdmimages.azurecr.io/openclaw/asdm-openclaw |
-| | 任务 0.3: 验证镜像 | ⏳ 待开始 | 健康检查和端口测试 |
+| **Phase 0** | **OpenClaw 镜像构建** | ✅ 已完成 | [测试报告](./R02-Phase0-TestReport.md) |
+| | 任务 0.1: 检查现有 Dockerfile | ✅ 已完成 | 多阶段构建，Node.js 24 + pnpm，非 root 用户运行 |
+| | 任务 0.2: 构建镜像并推送 ACR | ✅ 已完成 | asdmimages.azurecr.io/openclaw/asdm-openclaw，三个标签已推送 |
+| | 任务 0.3: 验证镜像 | ✅ 已完成 | Docker 健康检查通过 (healthy)，Gateway 端口可访问 |
 | **Phase 1** | **基础设施搭建** | ✅ 已完成 | |
 | | 任务 1.1: 实例数据模型设计 | ✅ 已完成 | TypeScript 类型系统完整 |
 | | 任务 1.2: 实例管理 API 设计 | ✅ 已完成 | 10 个 RESTful API 端点 |
