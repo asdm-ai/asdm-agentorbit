@@ -1,12 +1,11 @@
-# ASDM OpenClaw Channel 容器化部署方案
+# ASDM OpenClaw Channel Docker 容器化部署方案
 
 ## 项目概述
 
-本文档规划 ASDM OpenClaw Channel 与 Docker 和 Kubernetes 的集成方案，实现以下目标：
+本文档规划 ASDM OpenClaw Channel 与 Docker 的集成方案，实现以下目标：
 
 1. **Docker 主机模式**：在 Docker 主机上创建容器，部署 OpenClaw 实例并连接到当前会话
-2. **Kubernetes 模式**：在 K8s 集群上创建 Pod，部署 OpenClaw 实例并连接到当前会话
-3. **多实例管理**：支持用户创建多个实例并在实例间切换
+2. **多实例管理**：支持用户创建多个实例并在实例间切换
 
 ---
 
@@ -37,26 +36,26 @@
 │  ┌─────────────────────────────────────────────────────────────────────┐   │
 │  │                 Container Orchestration Layer                       │   │
 │  │  ┌──────────────────┐  ┌──────────────────┐                        │   │
-│  │  │ DockerManager    │  │ K8sManager       │                        │   │
+│  │  │ DockerManager    │  │ K8sManager (R03) │                        │   │
 │  │  │ (Docker API)     │  │ (K8s API)        │                        │   │
 │  │  └──────────────────┘  └──────────────────┘                        │   │
 │  └─────────────────────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────────────────────┘
-           │                                           │
-           ▼                                           ▼
-┌─────────────────────────┐            ┌─────────────────────────────────────┐
-│   Docker Host           │            │   Kubernetes Cluster                │
-│ ┌─────────────────────┐ │            │  ┌────────────────────────────────┐ │
-│ │ Container 1        │ │            │  │ Pod 1                          │ │
-│ │ OpenClaw Gateway   │ │            │  │ OpenClaw Gateway              │ │
-│ │ Port: 18789         │ │            │  │ Port: 18789                    │ │
-│ └─────────────────────┘ │            │  └────────────────────────────────┘ │
-│ ┌─────────────────────┐ │            │  ┌────────────────────────────────┐ │
-│ │ Container 2        │ │            │  │ Pod 2                          │ │
-│ │ OpenClaw Gateway   │ │            │  │ OpenClaw Gateway              │ │
-│ │ Port: 18790        │ │            │  │ Port: 18789                    │ │
-│ └─────────────────────┘ │            │  └────────────────────────────────┘ │
-└─────────────────────────┘            └─────────────────────────────────────┘
+           │
+           ▼
+┌─────────────────────────┐
+│   Docker Host           │
+│ ┌─────────────────────┐ │
+│ │ Container 1        │ │
+│ │ OpenClaw Gateway   │ │
+│ │ Port: 18800         │ │
+│ └─────────────────────┘ │
+│ ┌─────────────────────┐ │
+│ │ Container 2        │ │
+│ │ OpenClaw Gateway   │ │
+│ │ Port: 18801         │ │
+│ └─────────────────────┘ │
+└─────────────────────────┘
 ```
 
 ---
@@ -69,433 +68,129 @@
 | | 任务 0.1: 检查现有 Dockerfile | ✅ 已完成 | 多阶段构建，Node.js 24 + pnpm，非 root 用户运行 |
 | | 任务 0.2: 构建镜像并推送 ACR | ✅ 已完成 | asdmimages.azurecr.io/openclaw/asdm-openclaw，三个标签已推送 |
 | | 任务 0.3: 验证镜像 | ✅ 已完成 | Docker 健康检查通过 (healthy)，Gateway 端口可访问 |
-| **Phase 1** | **基础设施搭建** | ✅ 已完成 | |
-| | 任务 1.1: 实例数据模型设计 | ✅ 已完成 | TypeScript 类型系统完整 |
+| **Phase 1** | **基础设施搭建** | ✅ 已完成 | [实施文档](./R02-Phase1-Implementation.md) [测试报告](./R02-Phase1-TestReport.md) |
+| | 任务 1.1: 实例数据模型设计 | ✅ 已完成 | TypeScript 类型系统完整（5 种状态） |
 | | 任务 1.2: 实例管理 API 设计 | ✅ 已完成 | 10 个 RESTful API 端点 |
-| | 任务 1.3: 实例存储层实现 | ✅ 已完成 | JSON 文件存储 |
-| **Phase 2** | **Docker 集成** | ⏳ 待开始 | |
-| | 任务 2.1: Docker 客户端封装 | ⏳ 待开始 | |
-| | 任务 2.2: Docker 实例生命周期管理 | ⏳ 待开始 | |
-| | 任务 2.3: Docker 持久化机制 | ⏳ 待开始 | |
-| | 任务 2.4: Docker 连接配置 | ⏳ 待开始 | |
-| **Phase 3** | **Kubernetes 集成** | ⏳ 待开始 | |
-| | 任务 3.1: Kubernetes 客户端封装 | ⏳ 待开始 | |
-| | 任务 3.2: Kubernetes 实例生命周期管理 | ⏳ 待开始 | |
-| | 任务 3.3: Kubernetes 持久化机制（PVC） | ⏳ 待开始 | |
-| | 任务 3.4: Kubernetes 部署清单 | ⏳ 待开始 | |
-| **Phase 4** | **前端实例管理界面** | ⏳ 待开始 | |
-| | 任务 4.1: 实例管理页面 | ⏳ 待开始 | |
-| | 任务 4.2: 创建实例表单 | ⏳ 待开始 | |
-| | 任务 4.3: 实例切换功能 | ⏳ 待开始 | |
-| | 任务 4.4: 状态监控展示 | ⏳ 待开始 | |
-| **Phase 5** | **连接集成与测试** | 🔶 部分完成 | |
-| | 任务 5.1: 实例连接集成 | 🔶 部分完成 | Gateway 连接已有，实例集成待实现 |
-| | 任务 5.2: 多实例会话管理 | 🔶 部分完成 | 会话 API 已有，实例隔离待实现 |
-| | 任务 5.3: 错误处理与重试 | ✅ 已完成 | 完善的错误处理机制 |
-| | 任务 5.4: 集成测试 | 🔶 部分完成 | API 测试已有，容器集成测试待实现 |
-| **Phase 6** | **生产环境优化** | 🔶 部分完成 | |
-| | 任务 6.1: 资源配置优化 | ⏳ 待开始 | |
-| | 任务 6.2: 安全加固 | 🔶 部分完成 | 认证机制已有，多租户待实现 |
-| | 任务 6.3: 监控与告警 | 🔶 部分完成 | 日志和健康检查已有，指标告警待实现 |
-| | 任务 6.4: 部署文档 | ✅ 已完成 | 完整文档 |
+| | 任务 1.3: 实例存储层实现 | ✅ 已完成 | JSON 文件存储（`server/data/instances.json`） |
+| **Phase 2** | **Docker 集成** | ✅ 已完成 | [测试指南](./R02-Phase2-TestGuide.md) [测试报告](./R02-Phase2-TestReport.md) |
+| | 任务 2.1: Docker 客户端封装 | ✅ 已完成 | docker-manager.ts（dockerode） |
+| | 任务 2.2: 实例生命周期管理 | ✅ 已完成 | 创建/启动/停止/删除，健康检查 120s |
+| | 任务 2.3: 持久化机制 | ✅ 已完成 | 数据目录挂载，removeData 参数控制 |
+| | 任务 2.4: 连接与资源配置 | ✅ 已完成 | 环境变量，2 CPU/4Gi 内存，node fetch 健康检查 |
+| | 任务 2.5: Gateway 集成测试 | ✅ 已完成 | WebSocket 端到端通信验证（31/31 通过） |
+| **Phase 3** | **前端实例管理界面** | ⏳ 待开始 | |
+| | 任务 3.1: 实例管理页面 | ⏳ 待开始 | |
+| | 任务 3.2: 创建实例表单 | ⏳ 待开始 | |
+| | 任务 3.3: 实例切换功能 | ⏳ 待开始 | |
+| | 任务 3.4: 状态监控展示 | ⏳ 待开始 | |
+| **Phase 4** | **连接集成与测试** | ⏳ 待开始 | |
+| | 任务 4.1: 实例连接集成 | ⏳ 待开始 | |
+| | 任务 4.2: 多实例会话管理 | ⏳ 待开始 | |
+| | 任务 4.3: 错误处理与重试 | ⏳ 待开始 | |
+| | 任务 4.4: 集成测试 | ⏳ 待开始 | |
+| **Phase 5** | **生产环境优化** | ⏳ 待开始 | |
+| | 任务 5.1: 资源配置优化 | ⏳ 待开始 | |
+| | 任务 5.2: 安全加固 | ⏳ 待开始 | |
+| | 任务 5.3: 监控与告警 | ⏳ 待开始 | |
+| | 任务 5.4: 部署文档 | ⏳ 待开始 | |
 
-**状态说明：** ✅ 已完成 | 🔶 部分完成 | ⏳ 待开始
+**状态说明：** ✅ 已完成 | ⏳ 待开始
 
 ---
 
 ## 分阶段实施计划
 
-### Phase 0: OpenClaw 镜像构建
+### Phase 0: OpenClaw 镜像构建 ✅ 已完成
 
 **目标**：基于 openclaw 源码构建 Docker 镜像并推送到 Azure Container Registry
 
-**项目信息**：
+**完成日期**：2026-03-19
 
-- **源码位置**：`/home/azureuser/source/openclaw/openclaw`
-- **版本**：2026.3.14
-- **技术栈**：Node.js 24 + pnpm 10.23.0 + TypeScript
-- **现有 Dockerfile**：`openclaw/Dockerfile`（已存在，无需创建）
+| 任务 | 内容 | 状态 |
+|------|------|------|
+| 0.1 检查现有 Dockerfile | 多阶段构建，Node.js 24 + pnpm，非 root 用户，健康检查 `/healthz`/`/readyz` | ✅ |
+| 0.2 构建镜像并推送 ACR | `asdmimages.azurecr.io/openclaw/asdm-openclaw`，标签 latest/v{version}/{commit-sha} | ✅ |
+| 0.3 验证镜像 | 容器启动、健康检查通过、Gateway 端口 18789 可访问 | ✅ |
 
-#### 任务 0.1: 检查现有 Dockerfile
-
-项目已有完整的 Dockerfile，特性包括：
-
-- 多阶段构建，基于 `node:24-bookworm`
-- 使用 pnpm 管理依赖
-- 非 root 用户（node）运行
-- 支持可选扩展（OPENCLAW_EXTENSIONS）
-- 支持浏览器自动化（OPENCLAW_INSTALL_BROWSER）
-- 健康检查端点：`/healthz`、`/readyz`
-- 端口：18789（Gateway）、18790（Bridge）
-
-#### 任务 0.2: 构建镜像并推送 ACR
-
-构建并推送镜像到 Azure Container Registry：
-
-- **镜像地址**：`asdmimages.azurecr.io/openclaw/asdm-openclaw`
-- **标签策略**：
-  - `latest` - 最新版本
-  - `v{version}` - 版本号（如 v2026.3.14）
-  - `{commit-sha}` - Git commit SHA（前7位）
-
-**可选构建参数**：
-
-| 参数 | 说明 |
-|------|------|
-| `OPENCLAW_EXTENSIONS` | 指定需要包含的扩展（如 openai,anthropic,telegram） |
-| `OPENCLAW_INSTALL_BROWSER` | 安装 Chromium 用于浏览器自动化 |
-| `OPENCLAW_INSTALL_DOCKER_CLI` | 安装 Docker CLI（沙箱模式） |
-
-#### 任务 0.3: 验证镜像
-
-验证构建的镜像：
-
-- 本地运行容器测试
-- 健康检查：访问 `/healthz` 端点
-- 端口连通性测试：18789 端口
-
-**验收标准**：
-
-- Dockerfile 构建成功
-- 镜像推送到 `asdmimages.azurecr.io/openclaw/asdm-openclaw:latest`
-- 容器启动后健康检查通过
-- Gateway 端口 18789 可访问
+> 详细内容参见 [R02-Phase0-TestReport.md](./R02-Phase0-TestReport.md)
 
 ---
 
-### Phase 1: 基础设施搭建
+### Phase 1: 基础设施搭建 ✅ 已完成
 
 **目标**：搭建容器编排服务的基础框架，提供统一的实例管理接口
 
-#### 任务 1.1: 实例数据模型设计
+**完成日期**：2026-03-19
 
-定义实例的数据结构，包含以下字段：
+| 任务 | 内容 | 状态 |
+|------|------|------|
+| 1.1 实例数据模型设计 | TypeScript 类型系统：5 种状态（creating/running/stopped/error/terminated）、ID/Token 自动生成 | ✅ |
+| 1.2 实例管理 API 设计 | 10 个 RESTful 端点（CRUD + 类型过滤 + 状态过滤 + 默认实例） | ✅ |
+| 1.3 实例存储层实现 | JSON 文件存储（`server/data/instances.json`），端口从 18800 开始自动分配 | ✅ |
 
-- **实例标识**：唯一 ID、显示名称
-- **部署类型**：Docker 或 Kubernetes
-- **运行状态**：创建中、运行中、已停止、错误、已终止
-- **网络信息**：访问地址、端口、认证 Token
-- **时间戳**：创建时间、更新时间
-- **元数据**：容器 ID、Pod 名称、命名空间、资源限制等
-
-#### 任务 1.2: 实例管理 API 设计
-
-设计 RESTful API 端点：
+**API 端点**：
 
 | 方法 | 路径 | 功能 |
 |------|------|------|
-| GET | /api/instances | 获取用户所有实例列表 |
-| POST | /api/instances | 创建新实例 |
+| GET | /api/instances | 获取所有实例 |
+| POST | /api/instances | 创建实例 |
 | GET | /api/instances/:id | 获取实例详情 |
 | POST | /api/instances/:id/start | 启动实例 |
 | POST | /api/instances/:id/stop | 停止实例 |
-| DELETE | /api/instances/:id | 删除实例 |
+| DELETE | /api/instances/:id | 删除实例（`?removeData=true`） |
 | POST | /api/instances/:id/set-default | 设置默认实例 |
+| GET | /api/instances/default | 获取默认实例 |
+| GET | /api/instances/type/:type | 按类型过滤 |
+| GET | /api/instances/status/:status | 按状态过滤 |
 
-#### 任务 1.3: 实例存储层实现
-
-实现实例数据的持久化存储：
-
-- **开发/测试环境**：JSON 文件存储（默认）
-- **生产环境**：MySQL 数据库存储
-
-**JSON 存储格式**：
-
-```json
-{
-  "instances": [
-    {
-      "id": "oc-abc123def456",
-      "name": "我的 OpenClaw 实例",
-      "type": "docker",
-      "status": "running",
-      "endpoint": "http://localhost:18789",
-      "port": 18789,
-      "token": "sk-oc-xxxxx",
-      "createdAt": "2026-03-18T10:00:00Z",
-      "updatedAt": "2026-03-18T10:30:00Z",
-      "metadata": {
-        "containerId": "abc123def456",
-        "image": "openclaw/openclaw:latest",
-        "cpu": "1",
-        "memory": "2Gi"
-      }
-    },
-    {
-      "id": "oc-789xyz012345",
-      "name": "K8s 测试实例",
-      "type": "kubernetes",
-      "status": "stopped",
-      "endpoint": "http://openclaw-789xyz.default.svc.cluster.local:18789",
-      "port": 18789,
-      "token": "sk-oc-yyyyy",
-      "createdAt": "2026-03-17T08:00:00Z",
-      "updatedAt": "2026-03-17T20:00:00Z",
-      "metadata": {
-        "podName": "openclaw-789xyz",
-        "namespace": "default",
-        "serviceName": "openclaw-789xyz",
-        "cpu": "2",
-        "memory": "4Gi"
-      }
-    }
-  ]
-}
-```
-
-**MySQL 表结构**：
-
-```sql
-CREATE TABLE `instances` (
-  `id` VARCHAR(64) NOT NULL PRIMARY KEY COMMENT '实例唯一标识',
-  `name` VARCHAR(128) NOT NULL COMMENT '实例显示名称',
-  `type` ENUM('docker', 'kubernetes') NOT NULL DEFAULT 'docker' COMMENT '部署类型',
-  `status` ENUM('creating', 'running', 'stopped', 'error', 'terminated') NOT NULL DEFAULT 'creating' COMMENT '实例状态',
-  `endpoint` VARCHAR(512) NOT NULL COMMENT 'Gateway 访问地址',
-  `port` INT NOT NULL COMMENT 'Gateway 端口',
-  `token` VARCHAR(256) NOT NULL COMMENT 'Gateway 认证 Token',
-  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `metadata` JSON COMMENT '元数据 JSON',
-  
-  INDEX `idx_type` (`type`),
-  INDEX `idx_status` (`status`),
-  INDEX `idx_created_at` (`created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='OpenClaw 实例表';
-```
-
-| 字段 | 类型 | 可空 | 默认值 | 说明 |
-|------|------|------|--------|------|
-| id | VARCHAR(64) | NO | - | 实例唯一标识 |
-| name | VARCHAR(128) | NO | - | 实例显示名称 |
-| type | ENUM | NO | docker | 部署类型：docker 或 kubernetes |
-| status | ENUM | NO | creating | 实例状态 |
-| endpoint | VARCHAR(512) | NO | - | Gateway 访问地址 |
-| port | INT | NO | - | Gateway 端口 |
-| token | VARCHAR(256) | NO | - | Gateway 认证 Token |
-| created_at | DATETIME | NO | CURRENT_TIMESTAMP | 创建时间 |
-| updated_at | DATETIME | NO | CURRENT_TIMESTAMP | 更新时间 |
-| metadata | JSON | YES | NULL | 元数据（容器 ID、Pod 信息、资源限制等） |
-
-**验收标准**：
-
-- 实例数据类型定义完整
-- 实例 CRUD API 响应正确
-- 实例存储层支持 JSON 文件持久化
+> 详细内容参见 [R02-Phase1-Implementation.md](./R02-Phase1-Implementation.md) | [R02-Phase1-TestReport.md](./R02-Phase1-TestReport.md)
 
 ---
 
-### Phase 2: Docker 集成（第 2-3 周）
+### Phase 2: Docker 集成 ✅ 已完成
 
 **目标**：实现 Docker 主机上的容器管理功能
 
-#### 任务 2.1: Docker 客户端封装
+**实施日期**：2026-03-20 ~ 2026-03-22
+**测试结果**：31/31 自动化测试全部通过
 
-封装 Docker Engine API，提供以下能力：
+| 任务 | 内容 | 状态 |
+|------|------|------|
+| 2.1 Docker 客户端封装 | `docker-manager.ts`（dockerode）：镜像管理、容器生命周期、健康检查、日志获取 | ✅ |
+| 2.2 实例生命周期管理 | 创建/启动/停止/删除完整流程，状态自动同步，健康检查等待 120s | ✅ |
+| 2.3 持久化机制 | 数据目录挂载（config + workspace），`removeData` 参数控制数据清理 | ✅ |
+| 2.4 连接与资源配置 | 环境变量 `.env`，2 CPU/4Gi 内存，配置模板 `${ENV_VAR}` 注入，node fetch 健康检查 | ✅ |
+| 2.5 Gateway 集成测试 | WebSocket 端到端通信验证（协议握手、消息发送、流式回复） | ✅ |
 
-- 连接 Docker daemon（Unix socket 或 TCP）
-- 镜像管理（列出、拉取）
-- 容器生命周期（创建、启动、停止、删除）
-- 容器状态查询
-- 容器日志获取
-- 端口分配管理
+**关键实现参数**：
 
-#### 任务 2.2: Docker 实例生命周期管理
+| 参数 | 值 | 说明 |
+|------|-----|------|
+| 镜像 | `asdmimages.azurecr.io/openclaw/asdm-openclaw:latest` | ACR 托管 |
+| 起始端口 | 18800 | 避免与宿主机 18789 冲突 |
+| 内存限制 | 4Gi | 2Gi 会 OOM |
+| 健康检查 | `node -e "fetch('http://127.0.0.1:18789/healthz')..."` | 容器内无 curl |
+| 容器用户 | node | 挂载点 `/home/node/.openclaw` |
+| 重启策略 | unless-stopped | |
 
-实现完整的实例管理流程：
+**测试体系**（31 项）：
 
-1. **创建实例**：
-   - 生成唯一实例 ID
-   - 自动分配可用端口
-   - 生成认证 Token
-   - 拉取 OpenClaw 镜像
-   - 创建并启动容器
-   - 等待容器就绪
-   - 保存实例记录
+| 阶段 | 脚本 | 测试数 | 说明 |
+|------|------|--------|------|
+| 烟雾测试 | `quick-verify.sh` | 6 | 基本 Docker 链路 |
+| API 契约 | `api-integration.test.sh` | 9 | API 接口正确性 |
+| Docker 深度 | `docker-integration.test.js` | 12 | 数据一致性 |
+| Gateway 集成 | `openclaw-integration.test.ts` | 4 | WebSocket 通信 |
 
-2. **启动实例**：启动已停止的容器
-
-3. **停止实例**：优雅停止容器
-
-4. **删除实例**：强制删除容器、释放端口、清理记录
-
-5. **状态同步**：定期同步容器状态到实例记录
-
-#### 任务 2.3: Docker 持久化机制
-
-实现工作区数据持久化，确保实例重启后数据可恢复：
-
-**挂载卷设计**：
-
-- **配置目录**：`/root/.openclaw` - 存储 OpenClaw 配置文件（openclaw.json、.env）
-- **工作区目录**：`/root/workspace` - 存储对话历史、记忆数据、工具配置等
-
-**目录映射策略**：
-
-| 宿主机路径 | 容器内路径 | 用途 |
-|------------|------------|------|
-| `{DATA_DIR}/{instanceId}/config` | `/root/.openclaw` | 配置文件 |
-| `{DATA_DIR}/{instanceId}/workspace` | `/root/workspace` | 工作区数据 |
-
-**实现要点**：
-
-1. **数据目录结构**：
-   ```
-   {DATA_DIR}/
-   ├── {instanceId-1}/
-   │   ├── config/
-   │   │   ├── openclaw.json
-   │   │   └── .env
-   │   └── workspace/
-   │       ├── memory/
-   │       ├── history/
-   │       └── tools/
-   ├── {instanceId-2}/
-   │   └── ...
-   ```
-
-2. **实例创建时**：自动创建对应的数据目录
-
-3. **实例启动时**：挂载对应卷到容器
-
-4. **实例停止时**：数据保留在宿主机
-
-5. **实例删除时**：可选是否删除数据（增加确认提示）
-
-**配置项**：
-
-- `OPENCLAW_DATA_DIR`：宿主机数据根目录（默认 `/var/lib/openclaw/instances`）
-
-#### 任务 2.4: Docker 连接配置
-
-配置项说明：
-
-- Docker daemon 连接方式（socket 或 TCP）
-- OpenClaw 镜像地址
-- 默认资源限制（CPU、内存）
-- 用户实例数量上限
-
-**验收标准**：
-
-- Docker 客户端成功连接到 Docker daemon
-- 能够拉取 OpenClaw 镜像
-- 创建的容器可以正常启动并响应健康检查
-- 实例状态与容器状态同步
-- 能够启动、停止、删除容器
-- 持久化配置和工作区数据在实例重启后保留
+> 详细内容参见 [R02-Phase2-TestGuide.md](./R02-Phase2-TestGuide.md) | [R02-Phase2-TestReport.md](./R02-Phase2-TestReport.md)
 
 ---
 
-### Phase 3: Kubernetes 集成
-
-**目标**：实现 Kubernetes 集群上的 Pod 管理功能
-
-#### 任务 3.1: Kubernetes 客户端封装
-
-封装 Kubernetes API，提供以下能力：
-
-- 连接 K8s 集群（kubeconfig 或集群内配置）
-- Pod 管理（创建、删除、状态查询）
-- Service 管理（创建、删除）
-- Ingress 管理（可选）
-- Pod 日志获取
-- 命名空间管理
-
-#### 任务 3.2: Kubernetes 实例生命周期管理
-
-实现完整的 K8s 实例管理流程：
-
-1. **创建实例**：
-   - 生成唯一实例 ID
-   - 生成认证 Token
-   - 创建 Pod（配置环境变量、资源限制、健康检查）
-   - 等待 Pod 就绪
-   - 创建 ClusterIP Service
-   - 保存实例记录
-
-2. **启动实例**：重新创建 Pod
-
-3. **停止实例**：删除 Pod（保留 Service）
-
-4. **删除实例**：删除 Pod 和 Service，清理记录
-
-5. **状态同步**：定期同步 Pod 状态到实例记录
-
-#### 任务 3.3: Kubernetes 持久化机制（PVC）
-
-使用 PersistentVolumeClaim 实现工作区数据持久化：
-
-**存储设计**：
-
-- 为每个实例创建独立的 PVC
-- 使用 StorageClass 动态 provisioning
-- 支持 ReadWriteOnce 访问模式
-
-**资源清单**：
-
-| 资源类型 | 名称模式 | 用途 |
-|----------|----------|------|
-| PVC | `openclaw-{instanceId}-config` | 配置文件存储（1GB） |
-| PVC | `openclaw-{instanceId}-workspace` | 工作区数据存储（10GB） |
-
-**实现流程**：
-
-1. **创建实例时**：
-   - 创建 Config PVC（存储配置）
-   - 创建 Workspace PVC（存储工作区）
-   - Pod 挂载两个 PVC
-
-2. **Pod 配置**：
-   ```yaml
-   volumes:
-     - name: config
-       persistentVolumeClaim:
-         claimName: openclaw-{instanceId}-config
-     - name: workspace
-       persistentVolumeClaim:
-         claimName: openclaw-{instanceId}-workspace
-   
-   volumeMounts:
-     - name: config
-       mountPath: /root/.openclaw
-     - name: workspace
-       mountPath: /root/workspace
-   ```
-
-3. **停止实例时**：保留 PVC 数据，Pod 重启后自动挂载
-
-4. **删除实例时**：可选是否删除 PVC（增加确认提示）
-
-**配置项**：
-
-- `STORAGE_CLASS`：StorageClass 名称（默认 `standard` 或云厂商默认）
-- `CONFIG_STORAGE_SIZE`：配置存储大小（默认 1Gi）
-- `WORKSPACE_STORAGE_SIZE`：工作区存储大小（默认 10Gi）
-
-#### 任务 3.4: Kubernetes 部署清单
-
-设计 K8s 资源清单模板：
-
-- Pod 配置：镜像、环境变量、资源限制、健康检查
-- Service 配置：ClusterIP 类型、端口映射
-- 可选：Ingress 配置（用于外部访问）
-
-**验收标准**：
-
-- K8s 客户端成功连接到集群
-- 能够创建/删除 Pod 和 Service
-- Pod 健康检查正常
-- 实例状态与 Pod 状态同步
-- 支持资源限制（CPU/内存）
-- PVC 持久化数据在 Pod 重启后保留
-
----
-
-### Phase 4: 前端实例管理界面
+### Phase 3: 前端实例管理界面
 
 **目标**：提供用户友好的实例管理 UI
 
-#### 任务 4.1: 实例管理页面
+#### 任务 3.1: 实例管理页面
 
 创建实例管理前端页面：
 
@@ -505,18 +200,17 @@ CREATE TABLE `instances` (
 - 刷新实例列表
 - 分页或无限滚动
 
-#### 任务 4.2: 创建实例表单
+#### 任务 3.2: 创建实例表单
 
 创建实例创建对话框：
 
 - 实例名称输入
-- 部署类型选择（Docker/Kubernetes）
 - 镜像地址输入（可选，默认值）
 - 资源限制配置（CPU、内存）
 - 环境变量配置（可选）
 - 表单验证和错误提示
 
-#### 任务 4.3: 实例切换功能
+#### 任务 3.3: 实例切换功能
 
 在聊天界面添加实例切换器：
 
@@ -525,12 +219,12 @@ CREATE TABLE `instances` (
 - 快速切换实例
 - 切换后自动重连
 
-#### 任务 4.4: 状态监控展示
+#### 任务 3.4: 状态监控展示
 
 增强实例状态展示：
 
 - 实时状态更新
-- 容器/Pod 资源使用情况
+- 容器资源使用情况
 - 最近操作日志
 - 错误信息展示
 
@@ -544,11 +238,11 @@ CREATE TABLE `instances` (
 
 ---
 
-### Phase 5: 连接集成与测试（第 5-6 周）
+### Phase 4: 连接集成与测试
 
 **目标**：将实例管理集成到主聊天流程，进行全面测试
 
-#### 任务 5.1: 实例连接集成
+#### 任务 4.1: 实例连接集成
 
 修改现有聊天流程：
 
@@ -557,7 +251,7 @@ CREATE TABLE `instances` (
 - 切换实例时重新建立 Gateway 连接
 - 处理实例不可用情况
 
-#### 任务 5.2: 多实例会话管理
+#### 任务 4.2: 多实例会话管理
 
 支持多实例会话：
 
@@ -565,21 +259,20 @@ CREATE TABLE `instances` (
 - 实例间的会话隔离
 - 会话历史保留（实例重启后）
 
-#### 任务 5.3: 错误处理与重试
+#### 任务 4.3: 错误处理与重试
 
 完善错误处理：
 
-- 容器/Pod 创建失败处理
+- 容器创建失败处理
 - 网络连接失败重试
 - 实例超时自动清理
 - 资源不足提示
 
-#### 任务 5.4: 集成测试
+#### 任务 4.4: 集成测试
 
 全面测试：
 
 - Docker 部署流程测试
-- Kubernetes 部署流程测试
 - 多实例并发测试
 - 实例切换测试
 - 异常情况测试
@@ -593,19 +286,18 @@ CREATE TABLE `instances` (
 
 ---
 
-### Phase 6: 生产环境优化
+### Phase 5: 生产环境优化
 
 **目标**：优化生产环境部署和运维
 
-#### 任务 6.1: 资源配置优化
+#### 任务 5.1: 资源配置优化
 
 优化资源使用：
 
 - 默认资源限制调优
-- 自动扩缩容策略（K8s）
 - 资源配额管理
 
-#### 任务 6.2: 安全加固
+#### 任务 5.2: 安全加固
 
 增强安全性：
 
@@ -614,7 +306,7 @@ CREATE TABLE `instances` (
 - 访问控制列表
 - 审计日志
 
-#### 任务 6.3: 监控与告警
+#### 任务 5.3: 监控与告警
 
 运维监控：
 
@@ -623,7 +315,7 @@ CREATE TABLE `instances` (
 - 操作日志记录
 - 健康检查端点
 
-#### 任务 6.4: 部署文档
+#### 任务 5.4: 部署文档
 
 完善文档：
 
@@ -645,16 +337,15 @@ CREATE TABLE `instances` (
 | 组件 | 技术选型 | 说明 |
 |------|----------|------|
 | Docker SDK | dockerode | Node.js Docker API 客户端 |
-| K8s SDK | @kubernetes/client-node | Node.js Kubernetes API 客户端 |
-| 状态存储 | SQLite | 生产环境持久化存储 |
+| 状态存储 | JSON 文件 | 开发/测试环境持久化存储（`server/data/instances.json`），生产环境计划 MySQL |
 | 前端状态 | React Query | 实例数据缓存和同步 |
+| 健康检查 | node fetch | 容器内使用 `node -e "fetch(...)"` 替代 curl（容器内无 curl） |
 
 ## 持久化机制总览
 
 | 部署模式 | 持久化方式 | 数据内容 |
 |----------|------------|----------|
 | Docker 主机 | 宿主机目录挂载 | 配置文件 + 工作区数据 |
-| Kubernetes | PersistentVolumeClaim | 配置文件 + 工作区数据 |
 
 ### 持久化数据内容
 
@@ -667,29 +358,38 @@ CREATE TABLE `instances` (
 
 ### 实例生命周期与数据关系
 
-| 操作 | Docker 数据 | Kubernetes 数据 |
-|------|-------------|-----------------|
-| 创建实例 | 创建数据目录 | 创建 PVC |
-| 启动实例 | 挂载卷到容器 | Pod 挂载 PVC |
-| 停止实例 | 数据保留 | PVC 保留 |
-| 删除实例 | 可选删除目录 | 可选删除 PVC |
+| 操作 | 数据处理 |
+|------|---------|
+| 创建实例 | 创建数据目录 |
+| 启动实例 | 挂载卷到容器 |
+| 停止实例 | 数据保留 |
+| 删除实例 | 可选删除数据（`?removeData=true`） |
 
 ---
 
 ## 实施顺序建议
 
-1. **Phase 1 优先完成**：基础框架是后续所有工作的前提
-2. **Phase 2 与 Phase 3 可并行进行**：两个编排系统独立开发
-3. **Phase 4 依赖 Phase 2/3**：需要后端 API 就绪
-4. **Phase 5 需要所有前期工作**：集成测试是最终验证
-5. **Phase 6 可与生产部署同步进行**
+1. ~~**Phase 0**：镜像构建~~ ✅ 已完成
+2. ~~**Phase 1**：基础设施搭建~~ ✅ 已完成
+3. ~~**Phase 2**：Docker 集成~~ ✅ 已完成
+4. **Phase 3 → Phase 4 → Phase 5**：按顺序进行，前端界面 → 连接集成 → 生产优化
 
 ---
 
 ## 风险与挑战
 
-1. **端口冲突**：需要有效的端口分配和冲突检测机制
-2. **资源限制**：防止单用户过度占用资源
-3. **网络配置**：容器/Pod 网络访问配置
-4. **状态同步**：实时同步容器/Pod 状态到应用层
-5. **清理机制**：实例异常终止后的资源清理
+1. **资源配额**：多实例场景下宿主机资源不足，需要合理的配额管理
+2. **数据安全**：实例间数据隔离，防止越权访问
+3. **前端状态同步**：容器状态变更后前端需实时响应
+
+## 经验教训（Phase 0-2 开发过程中）
+
+| 问题 | 原因 | 解决方案 |
+|------|------|---------|
+| 容器内权限错误 | 容器以 `node` 用户运行，无权写入 `/root` | 挂载点改为 `/home/node/.openclaw` |
+| Gateway 网络不可达 | 默认绑定 127.0.0.1 | `--bind lan` + `dangerouslyAllowHostHeaderOriginFallback: true` |
+| 端口冲突 | 默认从 18789 分配 | 起始端口改为 18800 |
+| 容器 OOM | 2Gi 内存不足 | 默认内存改为 4Gi |
+| 健康检查失败 | 容器内无 curl | 改用 `node -e "fetch(...)"` |
+| 删除未清理数据 | DELETE 路由未传递参数 | `?removeData=true` 参数控制 |
+| 配置模板解析失败 | `${VAR}` 非 JSON5 合法语法 | 写入前用正则替换为实际值 |

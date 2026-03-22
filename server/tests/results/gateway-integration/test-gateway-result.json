@@ -1,0 +1,36 @@
+{
+  "total": 4,
+  "passed": 4,
+  "failed": 0,
+  "duration": "40.8",
+  "tests": [
+    {
+      "name": "检查 Channel Server 状态",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-22T14:54:22.066Z",
+      "duration": 24
+    },
+    {
+      "name": "使用 API 创建并启动 Docker 容器",
+      "passed": true,
+      "message": "耗时 38.4s",
+      "timestamp": "2026-03-22T14:55:00.441Z",
+      "duration": 38399
+    },
+    {
+      "name": "检查 Gateway 服务可用 (healthz)",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-22T14:55:00.447Z",
+      "duration": 38405
+    },
+    {
+      "name": "通过 WebSocket 发送 \"hello world\" 并验证回复",
+      "passed": true,
+      "message": "耗时 2.0s",
+      "timestamp": "2026-03-22T14:55:02.470Z",
+      "duration": 40428
+    }
+  ]
+}

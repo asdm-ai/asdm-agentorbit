@@ -1,5 +1,6 @@
 /**
- * Unit tests for Agent Runner - Simplified
+ * Agent Runner 服务单元测试
+ * 测试 Agent Runner 的配置、方法和执行功能
  */
 
 import { AgentRunner, AgentRunnerOptions } from '../../services/agent-runner.js';

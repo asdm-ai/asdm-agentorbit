@@ -1,0 +1,92 @@
+{
+  "total": 12,
+  "passed": 12,
+  "failed": 0,
+  "duration": "62.4",
+  "tests": [
+    {
+      "name": "检查服务器状态",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-22T14:52:30.352Z",
+      "duration": 26
+    },
+    {
+      "name": "创建 Docker 实例",
+      "passed": true,
+      "message": "耗时 38.3s",
+      "timestamp": "2026-03-22T14:53:08.698Z",
+      "duration": 38372
+    },
+    {
+      "name": "instances.json 一致性: 创建后",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-22T14:53:08.700Z",
+      "duration": 38374
+    },
+    {
+      "name": "容器健康检查",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-22T14:53:08.717Z",
+      "duration": 38391
+    },
+    {
+      "name": "Gateway 端点访问",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-22T14:53:08.723Z",
+      "duration": 38397
+    },
+    {
+      "name": "持久化数据目录",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-22T14:53:08.726Z",
+      "duration": 38400
+    },
+    {
+      "name": "停止实例",
+      "passed": true,
+      "message": "耗时 3.4s",
+      "timestamp": "2026-03-22T14:53:12.114Z",
+      "duration": 41788
+    },
+    {
+      "name": "instances.json 一致性: 停止后",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-22T14:53:12.115Z",
+      "duration": 41789
+    },
+    {
+      "name": "启动实例",
+      "passed": true,
+      "message": "耗时 17.2s",
+      "timestamp": "2026-03-22T14:53:29.362Z",
+      "duration": 59036
+    },
+    {
+      "name": "instances.json 一致性: 启动后",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-22T14:53:29.363Z",
+      "duration": 59037
+    },
+    {
+      "name": "删除实例（清理数据）",
+      "passed": true,
+      "message": "耗时 3.3s",
+      "timestamp": "2026-03-22T14:53:32.684Z",
+      "duration": 62358
+    },
+    {
+      "name": "instances.json 一致性: 删除后",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-22T14:53:32.685Z",
+      "duration": 62359
+    }
+  ]
+}

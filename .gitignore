@@ -104,6 +104,9 @@ public/
 tmp/
 temp/
 
+# Instance data
+server/data/instances/
+
 # OS files
 Thumbs.db
 Desktop.ini

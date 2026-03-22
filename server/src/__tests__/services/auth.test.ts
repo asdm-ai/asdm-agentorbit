@@ -1,5 +1,6 @@
 /**
- * Unit tests for Authentication Manager - Simplified
+ * 认证服务单元测试
+ * 测试认证管理器的令牌认证功能
  */
 
 import { createHash } from 'crypto';

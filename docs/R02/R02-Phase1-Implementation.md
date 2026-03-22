@@ -154,7 +154,7 @@ cd server
 npm test
 ```
 
-测试文件位于：`src/__tests__/instances.test.ts`
+测试文件位于：`src/__tests__/routes/instances.test.ts`
 
 ## 验收标准检查
 

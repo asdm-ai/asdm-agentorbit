@@ -1,0 +1,129 @@
+{
+  "meta": {
+    "lastTouchedVersion": "2026.3.14",
+    "lastTouchedAt": "${OPENCLAW_LAST_TOUCHED_AT}"
+  },
+
+  "auth": {
+    "profiles": {
+      "${OPENCLAW_MODEL_PROVIDER}:default": {
+        "provider": "${OPENCLAW_MODEL_PROVIDER}",
+        "mode": "api_key"
+      }
+    }
+  },
+
+  "models": {
+    "mode": "merge",
+    "providers": {
+      "${OPENCLAW_MODEL_PROVIDER}": {
+        "baseUrl": "${OPENCLAW_MODEL_BASE_URL}",
+        "api": "openai-completions",
+        "models": [
+          {
+            "id": "${OPENCLAW_MODEL_ID}",
+            "name": "${OPENCLAW_MODEL_NAME}",
+            "reasoning": ${OPENCLAW_MODEL_REASONING},
+            "input": ["text", "image"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": ${OPENCLAW_MODEL_CONTEXT_WINDOW},
+            "maxTokens": ${OPENCLAW_MODEL_MAX_TOKENS}
+          }
+        ]
+      }
+    }
+  },
+
+  "agents": {
+    "defaults": {
+      "model": {
+        "primary": "${OPENCLAW_MODEL_PROVIDER}/${OPENCLAW_MODEL_ID}"
+      },
+      "models": {
+        "${OPENCLAW_MODEL_PROVIDER}/${OPENCLAW_MODEL_ID}": {
+          "alias": "${OPENCLAW_MODEL_ALIAS}"
+        }
+      },
+      "workspace": "/home/node/workspace",
+      "compaction": {
+        "mode": "safeguard"
+      },
+      "maxConcurrent": ${OPENCLAW_MAX_CONCURRENT},
+      "subagents": {
+        "maxConcurrent": ${OPENCLAW_MAX_CONCURRENT}
+      },
+      "sandbox": {
+        "mode": "off"
+      }
+    }
+  },
+
+  "tools": {
+    "profile": "full",
+    "web": {
+      "search": {
+        "provider": "${OPENCLAW_SEARCH_PROVIDER}",
+        "apiKey": "${OPENCLAW_SEARCH_API_KEY}"
+      }
+    }
+  },
+
+  "messages": {
+    "ackReactionScope": "group-mentions"
+  },
+
+  "commands": {
+    "native": "auto",
+    "nativeSkills": "auto",
+    "restart": true,
+    "ownerDisplay": "raw"
+  },
+
+  "session": {
+    "dmScope": "per-channel-peer"
+  },
+
+  "gateway": {
+    "port": 18789,
+    "mode": "local",
+    "bind": "lan",
+    "controlUi": {
+      "dangerouslyAllowHostHeaderOriginFallback": true,
+      "allowedOrigins": [
+        "${OPENCLAW_CONTROL_UI_ORIGIN_1}",
+        "${OPENCLAW_CONTROL_UI_ORIGIN_2}"
+      ]
+    },
+    "auth": {
+      "mode": "${OPENCLAW_GATEWAY_AUTH_MODE}",
+      "password": "${OPENCLAW_GATEWAY_PASSWORD}"
+    },
+    "tailscale": {
+      "mode": "off",
+      "resetOnExit": false
+    },
+    "http": {
+      "endpoints": {
+        "chatCompletions": {
+          "enabled": true
+        }
+      }
+    },
+    "nodes": {
+      "denyCommands": [
+        "camera.snap",
+        "camera.clip",
+        "screen.record",
+        "contacts.add",
+        "calendar.add",
+        "reminders.add",
+        "sms.send"
+      ]
+    }
+  }
+}

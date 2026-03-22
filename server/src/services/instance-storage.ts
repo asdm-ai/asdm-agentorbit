@@ -169,8 +169,9 @@ export class InstanceStorage {
 
   /**
    * 获取可用端口
+   * 默认从 18800 开始分配，避开系统级 openclaw-gateway 的 18789
    */
-  async getAvailablePort(startPort: number = 18789): Promise<number> {
+  async getAvailablePort(startPort: number = 18800): Promise<number> {
     let port = startPort;
     while (await this.isPortInUse(port)) {
       port++;

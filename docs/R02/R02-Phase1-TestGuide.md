@@ -1,8 +1,6 @@
 # Phase 1: 基础设施搭建 - 快速开始指南
 
-## 概述
-
-Phase 1 实现了完整的实例管理基础设施，使用 JSON 文件存储。本文档介绍如何快速开始使用。
+本文档介绍如何快速开始使用 Phase 1 实现的实例管理基础设施。
 
 ## 文件结构
 
@@ -19,9 +17,12 @@ server/
 │   ├── routes/
 │   │   └── instances.ts          # API 路由
 │   └── index.ts                  # 主应用入口（已集成）
+├── tests/
+│   └── integration/
+│       └── api-integration.test.sh  # API 集成测试脚本
 ├── data/
 │   └── instances.json            # 实例数据存储
-└── test-instance-api.sh          # API 测试脚本
+└── TESTS.md                      # 测试文档
 ```
 
 ## 启动服务器
@@ -191,8 +192,16 @@ cd server
 npm start
 
 # 在另一个终端运行测试脚本
-chmod +x test-instance-api.sh
-./test-instance-api.sh
+chmod +x tests/integration/api-integration.test.sh
+./tests/integration/api-integration.test.sh
+```
+
+### 快速验证
+
+```bash
+# 确保服务器和 Docker 正在运行
+chmod +x tests/integration/quick-verify.sh
+./tests/integration/quick-verify.sh
 ```
 
 ## 数据存储
@@ -283,4 +292,4 @@ Phase 1 完成后，可以继续：
 ## 相关文档
 
 - [R02-Plan.md](./R02-Plan.md) - 完整的项目规划
-- [Phase1-Implementation.md](./Phase1-Implementation.md) - Phase 1 详细实施文档
+- [R02-Phase1-Implementation.md](./R02-Phase1-Implementation.md) - Phase 1 详细实施文档

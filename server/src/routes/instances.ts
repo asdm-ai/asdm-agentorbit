@@ -263,9 +263,10 @@ router.post('/:id/stop', async (req: Request<{ id: string }>, res: Response<ApiR
 router.delete('/:id', async (req: Request<{ id: string }>, res: Response<ApiResponse<void>>) => {
   try {
     const { id } = req.params;
+    const removeData = req.query.removeData === 'true';
     
     const manager = getInstanceManager();
-    await manager.deleteInstance(id);
+    await manager.deleteInstance(id, removeData);
     
     res.json({
       success: true

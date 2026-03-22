@@ -1,0 +1,64 @@
+{
+  "summary": {
+    "total": 9,
+    "passed": 9,
+    "failed": 0,
+    "timestamp": "2026-03-22T13:58:44+00:00"
+  },
+  "tests": [
+    {
+      "name": "获取所有实例",
+      "passed": true,
+      "message": "初始状态应为空数组",
+      "timestamp": "2026-03-22T13:57:51+00:00"
+    },
+    {
+      "name": "创建 Docker 实例",
+      "passed": true,
+      "message": "实例创建成功",
+      "timestamp": "2026-03-22T13:58:29+00:00"
+    },
+    {
+      "name": "获取实例详情",
+      "passed": true,
+      "message": "实例详情正确",
+      "timestamp": "2026-03-22T13:58:29+00:00"
+    },
+    {
+      "name": "按类型过滤",
+      "passed": true,
+      "message": "Docker 实例过滤正确",
+      "timestamp": "2026-03-22T13:58:29+00:00"
+    },
+    {
+      "name": "按状态过滤",
+      "passed": true,
+      "message": "创建状态实例过滤正确",
+      "timestamp": "2026-03-22T13:58:29+00:00"
+    },
+    {
+      "name": "启动实例",
+      "passed": true,
+      "message": "实例状态变为 running",
+      "timestamp": "2026-03-22T13:58:44+00:00"
+    },
+    {
+      "name": "停止实例",
+      "passed": true,
+      "message": "实例状态变为 stopped",
+      "timestamp": "2026-03-22T13:58:44+00:00"
+    },
+    {
+      "name": "删除实例",
+      "passed": true,
+      "message": "Docker 实例删除成功",
+      "timestamp": "2026-03-22T13:58:44+00:00"
+    },
+    {
+      "name": "最终验证",
+      "passed": true,
+      "message": "实例数量正确",
+      "timestamp": "2026-03-22T13:58:44+00:00"
+    }
+  ]
+}

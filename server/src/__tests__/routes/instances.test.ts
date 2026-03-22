@@ -1,17 +1,18 @@
 /**
- * 实例管理 API 测试
+ * 实例管理 API 路由测试
+ * 测试实例的 CRUD 操作和状态管理
  */
 
 import request from 'supertest';
 import express from 'express';
-import { getInstanceStorage } from '../services/instance-storage';
-import instancesRouter from '../routes/instances';
+import { getInstanceStorage } from '../../services/instance-storage';
+import instancesRouter from '../../routes/instances';
 
 const app = express();
 app.use(express.json());
 app.use('/api/instances', instancesRouter);
 
-describe('Instance API', () => {
+describe('Instance API Routes', () => {
   const storage = getInstanceStorage('./test-data');
 
   beforeAll(async () => {
@@ -27,11 +28,11 @@ describe('Instance API', () => {
   });
 
   describe('POST /api/instances', () => {
-    it('should create a new Docker instance', async () => {
+    it('应该创建新的 Docker 实例', async () => {
       const response = await request(app)
         .post('/api/instances')
         .send({
-          name: 'Test Docker Instance',
+          name: '测试 Docker 实例',
           type: 'docker',
           cpu: '1',
           memory: '2Gi'
@@ -40,17 +41,17 @@ describe('Instance API', () => {
       expect(response.status).toBe(201);
       expect(response.body.success).toBe(true);
       expect(response.body.data).toHaveProperty('id');
-      expect(response.body.data.name).toBe('Test Docker Instance');
+      expect(response.body.data.name).toBe('测试 Docker 实例');
       expect(response.body.data.type).toBe('docker');
       expect(response.body.data.status).toBe('creating');
       expect(response.body.data).toHaveProperty('token');
     });
 
-    it('should create a new Kubernetes instance', async () => {
+    it('应该创建新的 Kubernetes 实例', async () => {
       const response = await request(app)
         .post('/api/instances')
         .send({
-          name: 'Test K8s Instance',
+          name: '测试 K8s 实例',
           type: 'kubernetes',
           cpu: '2',
           memory: '4Gi'
@@ -61,11 +62,11 @@ describe('Instance API', () => {
       expect(response.body.data.type).toBe('kubernetes');
     });
 
-    it('should reject invalid instance name', async () => {
+    it('应该拒绝无效的实例名称', async () => {
       const response = await request(app)
         .post('/api/instances')
         .send({
-          name: 'Invalid@#$%',
+          name: '无效@#$%',
           type: 'docker'
         });
 
@@ -73,11 +74,11 @@ describe('Instance API', () => {
       expect(response.body.success).toBe(false);
     });
 
-    it('should reject invalid deployment type', async () => {
+    it('应该拒绝无效的部署类型', async () => {
       const response = await request(app)
         .post('/api/instances')
         .send({
-          name: 'Test Instance',
+          name: '测试实例',
           type: 'invalid'
         });
 
@@ -87,7 +88,7 @@ describe('Instance API', () => {
   });
 
   describe('GET /api/instances', () => {
-    it('should return all instances', async () => {
+    it('应该返回所有实例', async () => {
       const response = await request(app).get('/api/instances');
 
       expect(response.status).toBe(200);
@@ -95,7 +96,7 @@ describe('Instance API', () => {
       expect(Array.isArray(response.body.data)).toBe(true);
     });
 
-    it('should filter by type', async () => {
+    it('应该按类型过滤', async () => {
       const response = await request(app).get('/api/instances/type/docker');
 
       expect(response.status).toBe(200);
@@ -106,7 +107,7 @@ describe('Instance API', () => {
       });
     });
 
-    it('should filter by status', async () => {
+    it('应该按状态过滤', async () => {
       const response = await request(app).get('/api/instances/status/creating');
 
       expect(response.status).toBe(200);
@@ -122,13 +123,13 @@ describe('Instance API', () => {
       const createResponse = await request(app)
         .post('/api/instances')
         .send({
-          name: 'Test Get Instance',
+          name: '测试获取实例',
           type: 'docker'
         });
       instanceId = createResponse.body.data.id;
     });
 
-    it('should return instance details', async () => {
+    it('应该返回实例详情', async () => {
       const response = await request(app).get(`/api/instances/${instanceId}`);
 
       expect(response.status).toBe(200);
@@ -136,8 +137,8 @@ describe('Instance API', () => {
       expect(response.body.data.id).toBe(instanceId);
     });
 
-    it('should return 404 for non-existent instance', async () => {
-      const response = await request(app).get('/api/instances/non-existent');
+    it('应该为不存在的实例返回 404', async () => {
+      const response = await request(app).get('/api/instances/不存在');
 
       expect(response.status).toBe(404);
       expect(response.body.success).toBe(false);
@@ -151,7 +152,7 @@ describe('Instance API', () => {
       const createResponse = await request(app)
         .post('/api/instances')
         .send({
-          name: 'Test Start Instance',
+          name: '测试启动实例',
           type: 'docker'
         });
       instanceId = createResponse.body.data.id;
@@ -160,7 +161,7 @@ describe('Instance API', () => {
       await storage.updateInstanceStatus(instanceId, 'stopped');
     });
 
-    it('should start a stopped instance', async () => {
+    it('应该启动停止的实例', async () => {
       const response = await request(app).post(`/api/instances/${instanceId}/start`);
 
       expect(response.status).toBe(200);
@@ -176,7 +177,7 @@ describe('Instance API', () => {
       const createResponse = await request(app)
         .post('/api/instances')
         .send({
-          name: 'Test Stop Instance',
+          name: '测试停止实例',
           type: 'docker'
         });
       instanceId = createResponse.body.data.id;
@@ -185,7 +186,7 @@ describe('Instance API', () => {
       await storage.updateInstanceStatus(instanceId, 'running');
     });
 
-    it('should stop a running instance', async () => {
+    it('应该停止运行的实例', async () => {
       const response = await request(app).post(`/api/instances/${instanceId}/stop`);
 
       expect(response.status).toBe(200);
@@ -201,13 +202,13 @@ describe('Instance API', () => {
       const createResponse = await request(app)
         .post('/api/instances')
         .send({
-          name: 'Test Delete Instance',
+          name: '测试删除实例',
           type: 'docker'
         });
       instanceId = createResponse.body.data.id;
     });
 
-    it('should delete an instance', async () => {
+    it('应该删除实例', async () => {
       const response = await request(app).delete(`/api/instances/${instanceId}`);
 
       expect(response.status).toBe(200);
@@ -222,7 +223,7 @@ describe('Instance API', () => {
       const createResponse = await request(app)
         .post('/api/instances')
         .send({
-          name: 'Test Default Instance',
+          name: '测试默认实例',
           type: 'docker'
         });
       instanceId = createResponse.body.data.id;
@@ -230,7 +231,7 @@ describe('Instance API', () => {
       await storage.updateInstanceStatus(instanceId, 'running');
     });
 
-    it('should set instance as default', async () => {
+    it('应该设置实例为默认', async () => {
       const response = await request(app).post(`/api/instances/${instanceId}/set-default`);
 
       expect(response.status).toBe(200);
@@ -245,12 +246,12 @@ describe('Instance API', () => {
       await request(app)
         .post('/api/instances')
         .send({
-          name: 'Default Instance',
+          name: '默认实例',
           type: 'docker'
         });
     });
 
-    it('should return default running instance', async () => {
+    it('应该返回默认运行实例', async () => {
       const response = await request(app).get('/api/instances/default');
 
       expect(response.status).toBe(200);
