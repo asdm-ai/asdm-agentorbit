@@ -80,7 +80,7 @@
 | | 任务 2.5: Gateway 集成测试 | ✅ 已完成 | WebSocket 端到端通信验证（31/31 通过） |
 | **Phase 3** | **前端实例管理界面** | ⏳ 待开始 | |
 | | 任务 3.1: 实例管理页面 | ⏳ 待开始 | |
-| | 任务 3.2: 创建实例表单 | ⏳ 待开始 | |
+| | 任务 3.2: 一键创建实例 | ⏳ 待开始 | 基于模板 + .env 默认值一键创建 |
 | | 任务 3.3: 实例切换功能 | ⏳ 待开始 | |
 | | 任务 3.4: 状态监控展示 | ⏳ 待开始 | |
 | **Phase 4** | **连接集成与测试** | ⏳ 待开始 | |
@@ -200,15 +200,55 @@
 - 刷新实例列表
 - 分页或无限滚动
 
-#### 任务 3.2: 创建实例表单
+#### 任务 3.2: 一键创建实例
 
-创建实例创建对话框：
+基于配置模板和环境变量实现一键创建，所有字段均有默认值，用户点击即可完成实例创建。
 
-- 实例名称输入
-- 镜像地址输入（可选，默认值）
-- 资源限制配置（CPU、内存）
-- 环境变量配置（可选）
-- 表单验证和错误提示
+**配置来源**：
+
+| 模板文件 | 用途 | 位置 |
+|----------|------|------|
+| `openclaw.json` | OpenClaw 运行时配置 | `server/config/templates/openclaw.json` |
+| `openclaw-container.json` | 容器环境配置 | `server/config/templates/openclaw-container.json` |
+
+**openclaw.json 配置模板**：
+
+通过 `${ENV_VAR}` 占位符从 `.env` 注入实际值，涵盖以下模块：
+
+| 模块 | 注入变量 | 说明 |
+|------|----------|------|
+| `auth.profiles` | `OPENCLAW_MODEL_PROVIDER` | 模型认证配置 |
+| `models.providers` | `OPENCLAW_MODEL_BASE_URL`, `OPENCLAW_MODEL_ID`, `OPENCLAW_MODEL_NAME`, `OPENCLAW_MODEL_REASONING`, `OPENCLAW_MODEL_CONTEXT_WINDOW`, `OPENCLAW_MODEL_MAX_TOKENS` | 模型连接与参数 |
+| `agents.defaults` | `OPENCLAW_MODEL_PROVIDER`, `OPENCLAW_MODEL_ID`, `OPENCLAW_MODEL_ALIAS`, `OPENCLAW_MAX_CONCURRENT` | 代理默认配置 |
+| `tools.web.search` | `OPENCLAW_SEARCH_PROVIDER`, `OPENCLAW_SEARCH_API_KEY` | 搜索工具配置 |
+| `gateway` | `OPENCLAW_CONTROL_UI_ORIGIN_*`, `OPENCLAW_GATEWAY_AUTH_MODE`, `OPENCLAW_GATEWAY_PASSWORD` | Gateway 网络与认证 |
+
+**openclaw-container.json 默认配置**（2c4g 标准规格）：
+
+| 参数 | 默认值 | 说明 |
+|------|--------|------|
+| `cpu` | `2` | CPU 核心数 |
+| `memory` | `4Gi` | 内存限制 |
+| `restartPolicy` | `unless-stopped` | 重启策略 |
+| `image` | `${DOCKER_IMAGE}` | 镜像地址，默认 `asdmimages.azurecr.io/openclaw/asdm-openclaw:latest` |
+| `registry.url` | `${DOCKER_REGISTRY_URL}` | 镜像仓库地址，默认 `asdmimages.azurecr.io` |
+| `registry.username` | `${DOCKER_REGISTRY_USERNAME}` | 镜像仓库登录名 |
+| `registry.password` | `${DOCKER_REGISTRY_PASSWORD}` | 镜像仓库密码 |
+
+**一键创建流程**：
+
+1. 前端发送 `POST /api/instances` 请求（无需表单填写，所有参数可选）
+2. 后端读取 `openclaw-container.json` 获取容器规格（默认 2c4g）
+3. 后端读取 `openclaw.json` 模板，用 `.env` 环境变量替换 `${VAR}` 占位符
+4. 后端自动分配端口（从 18800 开始递增）、生成实例 ID 和 Token
+5. 调用 Docker API 创建并启动容器
+6. 返回实例信息，前端自动跳转至新实例
+
+**前端交互**：
+
+- 页面提供"创建实例"按钮，点击后直接发起创建请求
+- 可选展开"高级设置"，允许用户覆盖默认容器规格（CPU/内存/镜像）
+- 创建过程中展示进度状态（creating → running）
 
 #### 任务 3.3: 实例切换功能
 
