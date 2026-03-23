@@ -1,13 +1,92 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Instance, InstanceStatus, DeploymentType } from '../types/instance';
 import { getApiClient } from '../services/apiClient';
 import { InstanceCard } from '../components/instance/InstanceCard';
 import { CreateInstanceDialog } from '../components/instance/CreateInstanceDialog';
 import { ConfirmDialog } from '../components/instance/ConfirmDialog';
-import { PlusIcon, RefreshIcon, FilterIcon, BoxCubeIcon } from '../icons';
+import { PlusIcon, RefreshIcon, FilterIcon, BoxCubeIcon, ChevronDownIcon } from '../icons';
 
 type StatusFilter = 'all' | InstanceStatus;
 type TypeFilter = 'all' | DeploymentType;
+
+interface FilterOption {
+  value: string;
+  label: string;
+}
+
+const STATUS_OPTIONS: FilterOption[] = [
+  { value: 'all', label: '全部状态' },
+  { value: 'running', label: '运行中' },
+  { value: 'stopped', label: '已停止' },
+  { value: 'creating', label: '创建中' },
+  { value: 'error', label: '错误' },
+  { value: 'terminated', label: '已终止' },
+];
+
+const TYPE_OPTIONS: FilterOption[] = [
+  { value: 'all', label: '全部类型' },
+  { value: 'docker', label: 'Docker' },
+  { value: 'kubernetes', label: 'Kubernetes' },
+];
+
+// Custom Dropdown Component
+interface CustomDropdownProps {
+  value: string;
+  options: FilterOption[];
+  onChange: (value: string) => void;
+}
+
+const CustomDropdown: React.FC<CustomDropdownProps> = ({ value, options, onChange }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const selectedOption = options.find((opt) => opt.value === value);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  return (
+    <div className="relative" ref={dropdownRef}>
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className="inline-flex items-center gap-2 bg-gray-100 dark:bg-gray-800 px-3 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500"
+      >
+        <span>{selectedOption?.label || options[0]?.label}</span>
+        <ChevronDownIcon className={`size-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+      </button>
+
+      {isOpen && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setIsOpen(false)} />
+          <div className="absolute left-0 top-full z-50 mt-1 min-w-[120px] border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-800">
+            {options.map((option) => (
+              <button
+                key={option.value}
+                onClick={() => {
+                  onChange(option.value);
+                  setIsOpen(false);
+                }}
+                className={`w-full px-4 py-2 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-700 ${
+                  value === option.value
+                    ? 'bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400'
+                    : 'text-gray-700 dark:text-gray-300'
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
 
 export const InstanceManagerPage: React.FC = () => {
   const [instances, setInstances] = useState<Instance[]>([]);
@@ -60,10 +139,16 @@ export const InstanceManagerPage: React.FC = () => {
 
   useEffect(() => {
     fetchInstances();
-    // Auto-refresh every 10s (silent, no loading indicator)
-    const timer = setInterval(() => fetchInstances(false), 10000);
-    return () => clearInterval(timer);
-  }, [fetchInstances]);
+    // Auto-refresh every 10s only when there are instances
+    // No need to auto-refresh when the list is empty
+    let timer: ReturnType<typeof setInterval> | null = null;
+    if (instances.length > 0) {
+      timer = setInterval(() => fetchInstances(false), 10000);
+    }
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+  }, [fetchInstances, instances.length]);
 
   const filteredInstances = instances.filter((inst) => {
     if (statusFilter !== 'all' && inst.status !== statusFilter) return false;
@@ -75,11 +160,12 @@ export const InstanceManagerPage: React.FC = () => {
 
   const handleCreate = useCallback(async (data: { name: string; type: DeploymentType; cpu?: string; memory?: string; image?: string }) => {
     setCreating(true);
-    setCreateDialogOpen(false);
     setCreatingName(data.name);
     try {
       const api = getApiClient();
       await api.createInstance(data);
+      // Close dialog on success
+      setCreateDialogOpen(false);
       // Refresh immediately and then again to catch status transitions
       fetchInstances();
       setTimeout(fetchInstances, 2000);
@@ -233,27 +319,16 @@ export const InstanceManagerPage: React.FC = () => {
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
             <FilterIcon className="w-4 h-4 text-gray-400" />
-            <select
+            <CustomDropdown
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-              className="text-sm bg-gray-100 dark:bg-gray-800 px-3 py-1.5 text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-brand-500"
-            >
-              <option value="all">全部状态</option>
-              <option value="running">运行中</option>
-              <option value="stopped">已停止</option>
-              <option value="creating">创建中</option>
-              <option value="error">错误</option>
-              <option value="terminated">已终止</option>
-            </select>
-            <select
+              options={STATUS_OPTIONS}
+              onChange={(value) => setStatusFilter(value as StatusFilter)}
+            />
+            <CustomDropdown
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as TypeFilter)}
-              className="text-sm bg-gray-100 dark:bg-gray-800 px-3 py-1.5 text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-brand-500"
-            >
-              <option value="all">全部类型</option>
-              <option value="docker">Docker</option>
-              <option value="kubernetes">Kubernetes</option>
-            </select>
+              options={TYPE_OPTIONS}
+              onChange={(value) => setTypeFilter(value as TypeFilter)}
+            />
           </div>
           <button
             onClick={() => fetchInstances(true)}
@@ -274,7 +349,7 @@ export const InstanceManagerPage: React.FC = () => {
       <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-gray-50 dark:bg-gray-900">
         {/* Creating Progress Banner */}
         {(creatingName || statusCounts.creating > 0) && (
-          <div className="mb-4 px-4 py-3 rounded-lg bg-brand-50 border border-brand-200 dark:bg-brand-500/10 dark:border-brand-500/20">
+          <div className="mb-4 px-4 py-3 bg-brand-50 border border-brand-200 dark:bg-brand-500/10 dark:border-brand-500/20">
             <div className="flex items-center gap-3">
               {creating && (
                 <svg className="w-5 h-5 text-brand-500 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
@@ -319,7 +394,7 @@ export const InstanceManagerPage: React.FC = () => {
 
         {/* Error Banner */}
         {error && (
-          <div className="mb-4 px-4 py-3 rounded-lg bg-error-50 border border-error-200 text-sm text-error-700 dark:bg-error-500/10 dark:border-error-500/20 dark:text-error-400">
+          <div className="mb-4 px-4 py-3 bg-error-50 border border-error-200 text-sm text-error-700 dark:bg-error-500/10 dark:border-error-500/20 dark:text-error-400">
             {error}
             <button
               onClick={() => setError(null)}
@@ -344,7 +419,7 @@ export const InstanceManagerPage: React.FC = () => {
         {/* Empty State */}
         {!loading && filteredInstances.length === 0 && (
           <div className="flex flex-col items-center justify-center py-20">
-            <div className="flex size-16 items-center justify-center rounded-2xl bg-gray-100 dark:bg-gray-700">
+            <div className="flex size-16 items-center justify-center bg-gray-100 dark:bg-gray-700">
               <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
               </svg>

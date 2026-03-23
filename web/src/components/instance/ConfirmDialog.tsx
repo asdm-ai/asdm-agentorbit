@@ -31,21 +31,21 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
   const iconMap = {
     danger: (
-      <div className="flex size-12 items-center justify-center rounded-full bg-error-100 dark:bg-error-500/10 mx-auto">
+      <div className="flex size-12 items-center justify-center bg-error-100 dark:bg-error-500/10 mx-auto">
         <svg className="w-6 h-6 text-error-600 dark:text-error-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" />
         </svg>
       </div>
     ),
     warning: (
-      <div className="flex size-12 items-center justify-center rounded-full bg-warning-100 dark:bg-warning-500/10 mx-auto">
+      <div className="flex size-12 items-center justify-center bg-warning-100 dark:bg-warning-500/10 mx-auto">
         <svg className="w-6 h-6 text-warning-600 dark:text-warning-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" />
         </svg>
       </div>
     ),
     default: (
-      <div className="flex size-12 items-center justify-center rounded-full bg-brand-100 dark:bg-brand-500/10 mx-auto">
+      <div className="flex size-12 items-center justify-center bg-brand-100 dark:bg-brand-500/10 mx-auto">
         <svg className="w-6 h-6 text-brand-600 dark:text-brand-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
@@ -62,7 +62,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       />
 
       {/* Dialog */}
-      <div className="relative w-full max-w-sm mx-4 rounded-2xl bg-white shadow-theme-xl dark:bg-gray-800">
+      <div className="relative w-full max-w-sm mx-4 bg-white shadow-theme-xl dark:bg-gray-800">
         <div className="p-6">
           {iconMap[variant]}
           <h3 className="mt-4 text-lg font-semibold text-center text-gray-900 dark:text-white">
