@@ -15,6 +15,7 @@ export interface ToolCall {
   toolName: string;
   args: string;
   result?: unknown;
+  partialResult?: unknown;
   error?: string;
   status?: 'pending' | 'running' | 'success' | 'error';
   duration?: number;

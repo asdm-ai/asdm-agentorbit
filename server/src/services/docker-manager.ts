@@ -488,7 +488,7 @@ export class DockerManager {
       'OPENCLAW_GATEWAY_PASSWORD',
       'OPENCLAW_CONTROL_UI_ORIGIN_1',
       'OPENCLAW_CONTROL_UI_ORIGIN_2',
-      'OPENCLAW_LAST_TOUCHED_AT',
+      'MOONSHOT_API_KEY',
     ];
 
     const missing = templateVarNames.filter(key => !process.env[key] || process.env[key] === '');
@@ -496,9 +496,14 @@ export class DockerManager {
       console.warn(`[docker-manager] ${missing.length} template env vars missing: ${missing.join(', ')}`);
     }
 
-    return templateVarNames
+    const envVars = templateVarNames
       .filter(key => process.env[key] !== undefined && process.env[key] !== '')
       .map(key => `${key}=${process.env[key]}`);
+
+    // 动态生成 OPENCLAW_LAST_TOUCHED_AT（ISO 8601 格式时间戳）
+    envVars.push(`OPENCLAW_LAST_TOUCHED_AT=${new Date().toISOString()}`);
+
+    return envVars;
   }
 
   /**

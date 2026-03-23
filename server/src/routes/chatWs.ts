@@ -114,7 +114,24 @@ export function initializeWebSocket(server: HTTPServer): void {
     return;
   }
 
-  wss = new WSServer({ server, path: '/ws' });
+  // 使用 noServer: true 模式，避免与其他 WebSocket 服务器冲突
+  // 实例代理 WebSocket 会在 index.ts 中单独初始化
+  wss = new WSServer({ noServer: true });
+
+  // 手动处理 upgrade 事件，只处理 /ws 路径
+  server.on('upgrade', (request, socket, head) => {
+    const pathname = request.url || '';
+    
+    // 只处理 /ws 路径，其他路径（如 /_instance/*/ws）不处理
+    if (pathname === '/ws') {
+      log.debug(`Upgrade request for main WebSocket: ${pathname}`);
+      
+      wss!.handleUpgrade(request, socket, head, (ws) => {
+        wss!.emit('connection', ws, request);
+      });
+    }
+    // 其他路径让给其他 WebSocket 处理器（如 instance-ws-proxy）
+  });
 
   // Initialize Gateway WebSocket connection
   initializeGatewayConnection();

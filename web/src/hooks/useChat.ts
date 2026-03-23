@@ -34,6 +34,24 @@ export const useChat = () => {
 
     console.log('[useChat] Initializing - connectionMode:', connectionMode, 'apiBaseUrl:', apiBaseUrl, 'isDev:', isDev, 'BASE_URL:', BASE_URL);
 
+    // 检查是否连接到实例 Gateway（通过 /_instance/ 路径）
+    // 如果是，跳过 useChat 的 WebSocket 初始化，由 useInstance 负责连接
+    const isInstanceGateway = apiBaseUrl && (
+      apiBaseUrl.includes('/_instance/') || 
+      apiBaseUrl.match(/:\d+\/_instance\/\d+/) !== null
+    );
+    
+    if (isInstanceGateway) {
+      console.log('[useChat] Instance Gateway detected (URL contains /_instance/), skipping Channel WebSocket connection. apiBaseUrl:', apiBaseUrl);
+      // 确保断开任何现有的 Channel WebSocket 连接
+      chatService.disconnectWS();
+      return () => {
+        chatService.disconnectWS();
+      };
+    }
+    
+    console.log('[useChat] Not instance gateway, continuing with Channel WebSocket connection');
+
     // 如果是 WebSocket 模式,更新配置并连接
     if (connectionMode === 'ws') {
       let wsUrl: string;
@@ -144,19 +162,18 @@ export const useChat = () => {
                 case 'token':
                   // Token 事件
                   if (event.content) {
-                    // 安全检查：防止重复累加
-                    if (currentContent === '' && event.content.length > 0) {
-                      console.log('[useChat] First token received, starting accumulation');
+                    // 检测 Gateway 发送的是增量文本还是累积文本
+                    // 如果新内容以当前内容开头且更长，说明是累积文本
+                    if (currentContent.length > 0 && 
+                        event.content.length > currentContent.length &&
+                        event.content.startsWith(currentContent)) {
+                      // 累积文本模式 - 直接使用新内容
+                      currentContent = event.content;
+                    } else {
+                      // 增量文本模式 - 追加内容
+                      currentContent += event.content;
                     }
                     
-                    console.log('[useChat] Token received:', {
-                      content: event.content,
-                      currentLength: currentContent.length,
-                      newLength: (currentContent + event.content).length,
-                      preview: event.content.substring(0, 20),
-                    });
-                    
-                    currentContent += event.content;
                     updateMessage(assistantMessageId, {
                       content: currentContent,
                     });
@@ -166,6 +183,7 @@ export const useChat = () => {
 
                 case 'tool_call':
                   // 工具调用事件
+                  console.log('[useChat] Tool call event received:', event.toolCall);
                   if (event.toolCall) {
                     const toolCall: ToolCall = {
                       callId: event.toolCall.callId,
@@ -174,9 +192,27 @@ export const useChat = () => {
                       status: 'running',
                     };
                     currentToolCalls.push(toolCall);
+                    console.log('[useChat] Adding tool call to message:', toolCall, 'total:', currentToolCalls.length);
                     updateMessage(assistantMessageId, {
                       toolCalls: [...currentToolCalls],
                     });
+                  }
+                  break;
+
+                case 'tool_update':
+                  // 工具执行进度更新
+                  if (event.toolUpdate) {
+                    const idx = currentToolCalls.findIndex((tc) => tc.callId === event.toolUpdate!.callId);
+                    if (idx !== -1) {
+                      currentToolCalls[idx] = {
+                        ...currentToolCalls[idx],
+                        status: 'running',
+                        partialResult: event.toolUpdate.result,
+                      };
+                      updateMessage(assistantMessageId, {
+                        toolCalls: [...currentToolCalls],
+                      });
+                    }
                   }
                   break;
 
@@ -188,7 +224,8 @@ export const useChat = () => {
                       currentToolCalls[idx] = {
                         ...currentToolCalls[idx],
                         result: event.result.result,
-                        status: 'success',
+                        status: event.result.error ? 'error' : 'success',
+                        error: event.result.error,
                         duration: 0,
                       };
                       updateMessage(assistantMessageId, {

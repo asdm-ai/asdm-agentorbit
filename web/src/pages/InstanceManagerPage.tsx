@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Instance, InstanceStatus, DeploymentType } from '../types/instance';
-import { getApiClient } from '../services/apiClient';
+import { getMainApiClient } from '../services/apiClient';
 import { InstanceCard } from '../components/instance/InstanceCard';
 import { CreateInstanceDialog } from '../components/instance/CreateInstanceDialog';
 import { ConfirmDialog } from '../components/instance/ConfirmDialog';
@@ -119,7 +119,7 @@ export const InstanceManagerPage: React.FC = () => {
     }
     setError(null);
     try {
-      const api = getApiClient();
+      const api = getMainApiClient();
       const [instanceList, defaultInstance] = await Promise.all([
         api.getInstances(),
         api.getDefaultInstance().catch(() => null),
@@ -162,7 +162,7 @@ export const InstanceManagerPage: React.FC = () => {
     setCreating(true);
     setCreatingName(data.name);
     try {
-      const api = getApiClient();
+      const api = getMainApiClient();
       await api.createInstance(data);
       // Close dialog on success
       setCreateDialogOpen(false);
@@ -193,7 +193,7 @@ export const InstanceManagerPage: React.FC = () => {
   const handleStart = useCallback(async (id: string) => {
     setOperatingId(id);
     try {
-      const api = getApiClient();
+      const api = getMainApiClient();
       await api.startInstance(id);
       fetchInstances();
       setTimeout(fetchInstances, 3000);
@@ -207,7 +207,7 @@ export const InstanceManagerPage: React.FC = () => {
   const handleStop = useCallback(async (id: string) => {
     setOperatingId(id);
     try {
-      const api = getApiClient();
+      const api = getMainApiClient();
       await api.stopInstance(id);
       fetchInstances();
     } catch (err: any) {
@@ -228,7 +228,7 @@ export const InstanceManagerPage: React.FC = () => {
     setDeleteTarget(null);
     setOperatingId(id);
     try {
-      const api = getApiClient();
+      const api = getMainApiClient();
       await api.deleteInstance(id);
       fetchInstances();
     } catch (err: any) {
@@ -241,7 +241,7 @@ export const InstanceManagerPage: React.FC = () => {
   const handleSetDefault = useCallback(async (id: string) => {
     setOperatingId(id);
     try {
-      const api = getApiClient();
+      const api = getMainApiClient();
       await api.setDefaultInstance(id);
       setDefaultInstanceId(id);
       fetchInstances();

@@ -7,12 +7,20 @@ export interface ToolCallDisplayProps {
 }
 
 export const ToolCallDisplay: React.FC<ToolCallDisplayProps> = ({ toolCalls }) => {
+  // 整体折叠状态（默认折叠）
+  const [isExpanded, setIsExpanded] = useState(false);
   const [expandedCalls, setExpandedCalls] = useState<Set<string>>(new Set());
 
   if (!toolCalls || toolCalls.length === 0) {
     return null;
   }
 
+  // 切换整体展开/折叠
+  const toggleOverallExpand = () => {
+    setIsExpanded((prev) => !prev);
+  };
+
+  // 切换单个工具调用项的展开/折叠
   const toggleExpand = (callId: string) => {
     setExpandedCalls((prev) => {
       const next = new Set(prev);
@@ -72,14 +80,28 @@ export const ToolCallDisplay: React.FC<ToolCallDisplayProps> = ({ toolCalls }) =
 
   return (
     <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-800">
-      <div className="flex items-center gap-1.5 mb-2">
-        <BoltIcon className="w-3.5 h-3.5 text-gray-400" />
-        <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
-          工具调用 ({toolCalls.length})
-        </span>
+      {/* 整体折叠控制标题 */}
+      <div
+        className="flex items-center justify-between cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded px-2 py-1.5 -mx-2 transition-colors"
+        onClick={toggleOverallExpand}
+      >
+        <div className="flex items-center gap-1.5">
+          <BoltIcon className="w-3.5 h-3.5 text-gray-400" />
+          <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
+            工具调用 ({toolCalls.length})
+          </span>
+        </div>
+        {isExpanded ? (
+          <ChevronUpIcon className="w-3.5 h-3.5 text-gray-400" />
+        ) : (
+          <ChevronDownIcon className="w-3.5 h-3.5 text-gray-400" />
+        )}
       </div>
-      <div className="space-y-2">
-        {toolCalls.map((toolCall) => (
+
+      {/* 工具调用列表（仅在展开时显示） */}
+      {isExpanded && (
+        <div className="space-y-2 mt-2">
+          {toolCalls.map((toolCall) => (
           <div
             key={toolCall.callId}
             className={`border bg-gray-50/50 dark:bg-gray-800/30 ${getStatusBorderColor(toolCall.status)}`}
@@ -153,8 +175,9 @@ export const ToolCallDisplay: React.FC<ToolCallDisplayProps> = ({ toolCalls }) =
               </div>
             )}
           </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

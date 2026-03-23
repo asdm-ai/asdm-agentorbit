@@ -25,6 +25,7 @@ export interface ChatServiceOptions {
 export interface StreamCallback {
   onToken?: (token: string) => void;
   onToolCall?: (toolCall: any) => void;
+  onToolUpdate?: (update: any) => void;
   onToolResult?: (result: any) => void;
   onComplete?: (data: any) => void;
   onError?: (error: Error) => void;
@@ -41,6 +42,7 @@ export class ChatService {
   private currentStream: {
     onToken?: (token: string) => void;
     onToolCall?: (toolCall: any) => void;
+    onToolUpdate?: (update: any) => void;
     onToolResult?: (result: any) => void;
     onComplete?: (data: any) => void;
     onError?: (error: Error) => void;
@@ -63,11 +65,16 @@ export class ChatService {
     if (!this.wsClient) return;
 
     this.wsClient.onMessage((message: WebSocketMessage) => {
+      console.log('[ChatService] Received message:', message.type, message);
       // 根据消息类型处理
       switch (message.type) {
         case 'connected':
           // WebSocket 连接建立的欢迎消息
           console.log('[ChatService] Connected:', message.content);
+          break;
+
+        case 'start':
+          console.log('[ChatService] Stream started');
           break;
 
         case 'token':
@@ -95,20 +102,33 @@ export class ChatService {
           // Gateway 工具事件
           if (message.gatewayToolEvent) {
             const toolEvent = message.gatewayToolEvent;
-            console.log('[ChatService] Gateway tool event:', toolEvent.type, toolEvent.toolName);
+            console.log('[ChatService] Gateway tool event received:', toolEvent.type, toolEvent.toolName, toolEvent);
 
             if (toolEvent.type === 'tool_call' && this.currentStream?.onToolCall) {
+              console.log('[ChatService] Calling onToolCall callback');
               this.currentStream.onToolCall({
                 callId: toolEvent.toolCallId,
                 toolName: toolEvent.toolName,
                 args: toolEvent.args || '{}',
               });
+            } else if (toolEvent.type === 'tool_update' && this.currentStream?.onToolUpdate) {
+              console.log('[ChatService] Calling onToolUpdate callback');
+              this.currentStream.onToolUpdate({
+                callId: toolEvent.toolCallId,
+                toolName: toolEvent.toolName,
+                result: toolEvent.result,
+                meta: toolEvent.meta,
+              });
             } else if (toolEvent.type === 'tool_result' && this.currentStream?.onToolResult) {
+              console.log('[ChatService] Calling onToolResult callback');
               this.currentStream.onToolResult({
                 callId: toolEvent.toolCallId,
                 toolName: toolEvent.toolName,
                 result: toolEvent.result,
+                error: toolEvent.error,
               });
+            } else {
+              console.log('[ChatService] No callback for tool event:', toolEvent.type, 'has onToolCall:', !!this.currentStream?.onToolCall);
             }
           }
           break;
@@ -236,9 +256,16 @@ export class ChatService {
   /**
    * 流式发送消息（WebSocket）- 回调版本
    */
-  private streamMessageWithCallback(request: SendMessageRequest, callbacks: StreamCallback): void {
+  private async streamMessageWithCallback(request: SendMessageRequest, callbacks: StreamCallback): Promise<void> {
     if (this.mode !== 'ws' || !this.wsClient) {
       throw new Error('WebSocket is not initialized');
+    }
+
+    // 等待 WebSocket 连接完成
+    try {
+      await this.wsClient.waitForOpen();
+    } catch (error) {
+      throw new Error('WebSocket connection failed: ' + (error instanceof Error ? error.message : 'Unknown error'));
     }
 
     // 设置当前流处理器
@@ -287,6 +314,14 @@ export class ChatService {
             r();
           }
         },
+        onToolUpdate: (update) => {
+          events.push({ type: 'tool_update', toolUpdate: update });
+          if (resolver) {
+            const r = resolver;
+            resolver = null;
+            r();
+          }
+        },
         onToolResult: (result) => {
           events.push({ type: 'tool_result', result });
           if (resolver) {
@@ -316,7 +351,8 @@ export class ChatService {
         },
       };
 
-      this.streamMessageWithCallback(request, callbacks);
+      // 等待连接并发送消息
+      await this.streamMessageWithCallback(request, callbacks);
 
       // 注意：不在这里发送 start 事件，因为 server 端会发送
       // start 事件会在 WebSocket 消息流中自动到达

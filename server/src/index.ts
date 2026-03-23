@@ -21,6 +21,8 @@ import uploadRouter, { serveUploads } from './routes/upload.js';
 import instancesRouter from './routes/instances.js';
 import { initializeWebSocket, getConnectionStats, closeAllConnections } from './routes/chatWs.js';
 import { getInstanceStorage } from './services/instance-storage.js';
+import { initializeInstanceWSProxy, closeAllProxies, getProxyStats } from './services/instance-ws-proxy.js';
+import { instanceProxyMiddleware } from './middleware/instance-proxy.js';
 
 // Get __dirname in ESM
 const __filename = fileURLToPath(import.meta.url);
@@ -69,6 +71,7 @@ function setupCleanupHandlers(server: any) {
     try {
       log.info('Cleaning up...');
       closeAllConnections();
+      closeAllProxies();
 
       // Delete PID file
       if (fs.existsSync(PID_FILE)) {
@@ -174,6 +177,10 @@ app.use(morgan('dev'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// ==================== Instance Proxy Middleware ====================
+// 必须在其他路由之前注册，以便拦截 /_instance/ 路径
+app.use(instanceProxyMiddleware);
+
 // ==================== Routes ====================
 
 // Health check
@@ -206,6 +213,12 @@ app.use('/api/instances', instancesRouter);
 // WebSocket 状态路由
 app.get('/api/ws/stats', (_req, res) => {
   const stats = getConnectionStats();
+  res.json({ success: true, data: stats });
+});
+
+// 实例 WebSocket 代理状态路由
+app.get('/api/ws/proxy-stats', (_req, res) => {
+  const stats = getProxyStats();
   res.json({ success: true, data: stats });
 });
 
@@ -244,14 +257,18 @@ async function startServer() {
     // 初始化实例存储
     await getInstanceStorage().initialize();
 
-    // 初始化 WebSocket 服务器
+    // 初始化主 WebSocket 服务器
     initializeWebSocket(httpServer);
+
+    // 初始化实例 WebSocket 代理
+    initializeInstanceWSProxy(httpServer);
 
     const server = httpServer.listen(PORT, () => {
       log.info(`ASDM OpenClaw Channel Server running on port ${PORT}`);
       log.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
       log.info(`Gateway URL: ${process.env.OPENCLAW_GATEWAY_URL || 'http://localhost:18789'}`);
       log.info(`WebSocket: ws://localhost:${PORT}/ws`);
+      log.info(`Instance Proxy: ws://localhost:${PORT}/_instance/{port}/ws`);
       log.info(`PID: ${process.pid}`);
     });
 

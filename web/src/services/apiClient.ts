@@ -40,7 +40,7 @@ export interface SendResponse {
 }
 
 export interface StreamEventData {
-  type: 'start' | 'token' | 'tool_call' | 'tool_result' | 'complete' | 'end' | 'error';
+  type: 'start' | 'token' | 'tool_call' | 'tool_update' | 'tool_result' | 'complete' | 'end' | 'error';
   sessionId?: string;
   content?: string;
   toolCall?: {
@@ -48,10 +48,17 @@ export interface StreamEventData {
     toolName: string;
     args: string;
   };
+  toolUpdate?: {
+    callId: string;
+    toolName: string;
+    result: unknown;
+    meta?: string;
+  };
   result?: {
     callId: string;
     toolName: string;
     result: unknown;
+    error?: string;
   };
   data?: {
     messageId?: string;
@@ -526,4 +533,14 @@ export function resetApiClient(): void {
 
 export function createApiClient(baseUrl: string, token: string = ''): ApiClient {
   return new ApiClient(baseUrl, token);
+}
+
+/**
+ * 获取主服务器 API 客户端（用于实例管理等直接访问主服务器的操作）
+ * 忽略 localStorage 中可能被污染的 apiBaseUrl（如 /_instance/{port}）
+ */
+export function getMainApiClient(): ApiClient {
+  const baseFromVite = import.meta.env.BASE_URL.replace(/\/$/, '');
+  const defaultBaseUrl = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:3001' : baseFromVite);
+  return new ApiClient(defaultBaseUrl);
 }

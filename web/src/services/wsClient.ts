@@ -74,6 +74,9 @@ export class WSClient {
     this.url = url;
   }
 
+  private connectionPromise: Promise<void> | null = null;
+  private connectionResolver: (() => void) | null = null;
+
   /**
    * 连接 WebSocket
    */
@@ -84,16 +87,41 @@ export class WSClient {
 
     this.isManualClose = false;
     this.ws = new WebSocket(this.url);
+    
+    // Set binary type to arraybuffer to avoid Blob parsing issues
+    this.ws.binaryType = 'arraybuffer';
+
+    // 创建连接 Promise
+    this.connectionPromise = new Promise((resolve) => {
+      this.connectionResolver = resolve;
+    });
 
     this.ws.onopen = () => {
       console.log('[WS] Connected');
       this.reconnectAttempts = 0;
       this.connectionHandlers.forEach(handler => handler());
+      // 解决连接 Promise
+      if (this.connectionResolver) {
+        this.connectionResolver();
+        this.connectionResolver = null;
+      }
     };
 
     this.ws.onmessage = (event) => {
       try {
-        const message: WebSocketMessage = JSON.parse(event.data);
+        let data: string;
+        
+        // Handle ArrayBuffer data (from binaryType = 'arraybuffer')
+        if (event.data instanceof ArrayBuffer) {
+          data = new TextDecoder().decode(event.data);
+        } else if (typeof event.data === 'string') {
+          data = event.data;
+        } else {
+          console.error('[WS] Unexpected data type:', typeof event.data);
+          return;
+        }
+        
+        const message: WebSocketMessage = JSON.parse(data);
         this.messageHandlers.forEach(handler => handler(message));
       } catch (error) {
         console.error('[WS] Failed to parse message:', error);
@@ -148,6 +176,24 @@ export class WSClient {
       this.ws.close();
       this.ws = null;
     }
+  }
+
+  /**
+   * 等待 WebSocket 连接打开
+   */
+  async waitForOpen(timeout: number = 5000): Promise<void> {
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      return;
+    }
+    if (!this.connectionPromise) {
+      throw new Error('WebSocket is not connecting');
+    }
+    return Promise.race([
+      this.connectionPromise,
+      new Promise<void>((_, reject) => {
+        setTimeout(() => reject(new Error('WebSocket connection timeout')), timeout);
+      }),
+    ]);
   }
 
   /**

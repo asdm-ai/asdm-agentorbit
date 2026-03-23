@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Header } from './components/layout/Header';
 import { ChatPage } from './pages/ChatPage';
 import { InstanceManagerPage } from './pages/InstanceManagerPage';
@@ -16,6 +16,16 @@ export const App: React.FC<AppProps> = () => {
     const params = new URLSearchParams(window.location.search);
     const embedding = params.get('embedding');
     return embedding === 'true' || embedding === '1';
+  }, []);
+
+  // 监听导航事件（从子组件跳转）
+  useEffect(() => {
+    const handleNavigate = (event: CustomEvent<{ view: 'chat' | 'instances' | 'settings' }>) => {
+      setCurrentView(event.detail.view);
+    };
+
+    window.addEventListener('navigate', handleNavigate as EventListener);
+    return () => window.removeEventListener('navigate', handleNavigate as EventListener);
   }, []);
 
   return (
