@@ -1,0 +1,412 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import type { Instance, InstanceStatus, DeploymentType } from '../types/instance';
+import { getApiClient } from '../services/apiClient';
+import { InstanceCard } from '../components/instance/InstanceCard';
+import { CreateInstanceDialog } from '../components/instance/CreateInstanceDialog';
+import { ConfirmDialog } from '../components/instance/ConfirmDialog';
+import { PlusIcon, RefreshIcon, FilterIcon, BoxCubeIcon } from '../icons';
+
+type StatusFilter = 'all' | InstanceStatus;
+type TypeFilter = 'all' | DeploymentType;
+
+export const InstanceManagerPage: React.FC = () => {
+  const [instances, setInstances] = useState<Instance[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
+  const [autoRefreshing, setAutoRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [defaultInstanceId, setDefaultInstanceId] = useState<string | null>(null);
+  const [operatingId, setOperatingId] = useState<string | null>(null);
+
+  // Dialog state
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Instance | null>(null);
+
+  // Filter state
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
+
+  const fetchInstances = useCallback(async (isManual = false) => {
+    if (isManual) {
+      setManualRefreshing(true);
+    } else {
+      // Auto-refresh: only show loading on initial load
+      if (instances.length === 0) {
+        setLoading(true);
+      } else {
+        setAutoRefreshing(true);
+      }
+    }
+    setError(null);
+    try {
+      const api = getApiClient();
+      const [instanceList, defaultInstance] = await Promise.all([
+        api.getInstances(),
+        api.getDefaultInstance().catch(() => null),
+      ]);
+      setInstances(instanceList);
+      if (defaultInstance) {
+        setDefaultInstanceId(defaultInstance.id);
+      }
+    } catch (err: any) {
+      setError(err.message || '获取实例列表失败');
+    } finally {
+      setLoading(false);
+      setManualRefreshing(false);
+      setAutoRefreshing(false);
+    }
+  }, [instances.length]);
+
+  useEffect(() => {
+    fetchInstances();
+    // Auto-refresh every 10s (silent, no loading indicator)
+    const timer = setInterval(() => fetchInstances(false), 10000);
+    return () => clearInterval(timer);
+  }, [fetchInstances]);
+
+  const filteredInstances = instances.filter((inst) => {
+    if (statusFilter !== 'all' && inst.status !== statusFilter) return false;
+    if (typeFilter !== 'all' && inst.type !== typeFilter) return false;
+    return true;
+  });
+
+  const [creatingName, setCreatingName] = useState<string | null>(null);
+
+  const handleCreate = useCallback(async (data: { name: string; type: DeploymentType; cpu?: string; memory?: string; image?: string }) => {
+    setCreating(true);
+    setCreateDialogOpen(false);
+    setCreatingName(data.name);
+    try {
+      const api = getApiClient();
+      await api.createInstance(data);
+      // Refresh immediately and then again to catch status transitions
+      fetchInstances();
+      setTimeout(fetchInstances, 2000);
+      setTimeout(fetchInstances, 5000);
+    } catch (err: any) {
+      setError(err.message || '创建实例失败');
+    } finally {
+      setCreating(false);
+      // Keep creatingName visible until the creating instance appears in list as running/error
+    }
+  }, [fetchInstances]);
+
+  // Auto-dismiss creating banner once no instances are in 'creating' state
+  useEffect(() => {
+    if (creatingName && !creating) {
+      const hasCreating = instances.some((i) => i.status === 'creating');
+      if (!hasCreating) {
+        // Wait a tick so the user sees the success
+        const timer = setTimeout(() => setCreatingName(null), 3000);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [creatingName, creating, instances]);
+
+  const handleStart = useCallback(async (id: string) => {
+    setOperatingId(id);
+    try {
+      const api = getApiClient();
+      await api.startInstance(id);
+      fetchInstances();
+      setTimeout(fetchInstances, 3000);
+    } catch (err: any) {
+      setError(err.message || '启动实例失败');
+    } finally {
+      setOperatingId(null);
+    }
+  }, [fetchInstances]);
+
+  const handleStop = useCallback(async (id: string) => {
+    setOperatingId(id);
+    try {
+      const api = getApiClient();
+      await api.stopInstance(id);
+      fetchInstances();
+    } catch (err: any) {
+      setError(err.message || '停止实例失败');
+    } finally {
+      setOperatingId(null);
+    }
+  }, [fetchInstances]);
+
+  const handleDelete = useCallback((id: string) => {
+    const instance = instances.find((i) => i.id === id);
+    if (instance) setDeleteTarget(instance);
+  }, [instances]);
+
+  const confirmDelete = useCallback(async () => {
+    if (!deleteTarget) return;
+    const id = deleteTarget.id;
+    setDeleteTarget(null);
+    setOperatingId(id);
+    try {
+      const api = getApiClient();
+      await api.deleteInstance(id);
+      fetchInstances();
+    } catch (err: any) {
+      setError(err.message || '删除实例失败');
+    } finally {
+      setOperatingId(null);
+    }
+  }, [deleteTarget, fetchInstances]);
+
+  const handleSetDefault = useCallback(async (id: string) => {
+    setOperatingId(id);
+    try {
+      const api = getApiClient();
+      await api.setDefaultInstance(id);
+      setDefaultInstanceId(id);
+      fetchInstances();
+    } catch (err: any) {
+      setError(err.message || '设置默认实例失败');
+    } finally {
+      setOperatingId(null);
+    }
+  }, [fetchInstances]);
+
+  // Status summary counts
+  const statusCounts = {
+    total: instances.length,
+    running: instances.filter((i) => i.status === 'running').length,
+    stopped: instances.filter((i) => i.status === 'stopped').length,
+    error: instances.filter((i) => i.status === 'error').length,
+    creating: instances.filter((i) => i.status === 'creating').length,
+  };
+
+  return (
+    <div className="flex flex-col h-full overflow-hidden">
+      {/* Hero Header Section */}
+      <div className="relative overflow-visible bg-gradient-to-br from-brand-100 via-brand-50 to-purple-100 dark:from-brand-900/40 dark:via-brand-800/30 dark:to-purple-900/40">
+        {/* Background decoration */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute -top-40 -right-40 w-80 h-80 bg-white/40 blur-3xl" />
+          <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-purple-200/30 blur-3xl" />
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-brand-200/20 blur-3xl" />
+        </div>
+
+        <div className="relative z-10 px-4 py-4 sm:px-6 sm:py-5">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            {/* Left side - Title */}
+            <div className="flex-1">
+              <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                <BoxCubeIcon className="w-6 h-6" />
+                实例管理
+              </h1>
+              <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
+                管理 OpenClaw Docker 容器实例
+              </p>
+            </div>
+
+            {/* Right side - Stats and Controls */}
+            <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+              {/* Stats */}
+              <div className="flex items-center gap-2 px-3 py-2 bg-white/60 dark:bg-white/10 backdrop-blur-sm hover:bg-white/80 dark:hover:bg-white/20 transition-colors">
+                <span className="h-1.5 w-1.5 rounded-full bg-success-500" />
+                <span className="text-sm font-medium text-gray-900 dark:text-white">{statusCounts.running}</span>
+                <span className="text-xs text-gray-600 dark:text-gray-300">运行中</span>
+              </div>
+              <div className="flex items-center gap-2 px-3 py-2 bg-white/60 dark:bg-white/10 backdrop-blur-sm hover:bg-white/80 dark:hover:bg-white/20 transition-colors">
+                <span className="h-1.5 w-1.5 rounded-full bg-gray-400" />
+                <span className="text-sm font-medium text-gray-900 dark:text-white">{statusCounts.stopped}</span>
+                <span className="text-xs text-gray-600 dark:text-gray-300">已停止</span>
+              </div>
+
+              {/* Controls */}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setCreateDialogOpen(true)}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-brand-500 hover:bg-brand-600 transition-colors shadow-theme-sm"
+                >
+                  <PlusIcon className="w-4 h-4" />
+                  创建实例
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Filters & Actions */}
+      <div className="shrink-0 px-4 sm:px-6 py-3 bg-white dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <FilterIcon className="w-4 h-4 text-gray-400" />
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+              className="text-sm bg-gray-100 dark:bg-gray-800 px-3 py-1.5 text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            >
+              <option value="all">全部状态</option>
+              <option value="running">运行中</option>
+              <option value="stopped">已停止</option>
+              <option value="creating">创建中</option>
+              <option value="error">错误</option>
+              <option value="terminated">已终止</option>
+            </select>
+            <select
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value as TypeFilter)}
+              className="text-sm bg-gray-100 dark:bg-gray-800 px-3 py-1.5 text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            >
+              <option value="all">全部类型</option>
+              <option value="docker">Docker</option>
+              <option value="kubernetes">Kubernetes</option>
+            </select>
+          </div>
+          <button
+            onClick={() => fetchInstances(true)}
+            disabled={manualRefreshing}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 ${
+              autoRefreshing
+                ? 'text-brand-600 bg-brand-50 dark:text-brand-400 dark:bg-brand-500/10'
+                : 'text-gray-600 bg-gray-100 hover:bg-gray-200 dark:text-gray-400 dark:bg-gray-700 dark:hover:bg-gray-600'
+            }`}
+          >
+            <RefreshIcon className={`w-4 h-4 ${manualRefreshing || autoRefreshing ? 'animate-spin' : ''}`} />
+            刷新
+          </button>
+        </div>
+      </div>
+
+      {/* Content Area */}
+      <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-gray-50 dark:bg-gray-900">
+        {/* Creating Progress Banner */}
+        {(creatingName || statusCounts.creating > 0) && (
+          <div className="mb-4 px-4 py-3 rounded-lg bg-brand-50 border border-brand-200 dark:bg-brand-500/10 dark:border-brand-500/20">
+            <div className="flex items-center gap-3">
+              {creating && (
+                <svg className="w-5 h-5 text-brand-500 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                </svg>
+              )}
+              {!creating && statusCounts.creating > 0 && (
+                <svg className="w-5 h-5 text-brand-500 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                </svg>
+              )}
+              <div className="flex-1 min-w-0">
+                {creating ? (
+                  <p className="text-sm font-medium text-brand-700 dark:text-brand-300">
+                    正在创建实例「{creatingName}」，请稍候...
+                  </p>
+                ) : statusCounts.creating > 0 ? (
+                  <p className="text-sm font-medium text-brand-700 dark:text-brand-300">
+                    实例正在启动中，容器拉取镜像并初始化...
+                  </p>
+                ) : (
+                  <p className="text-sm font-medium text-success-700 dark:text-success-300">
+                    实例「{creatingName}」已创建完成
+                  </p>
+                )}
+              </div>
+              {!creating && statusCounts.creating === 0 && creatingName && (
+                <button
+                  onClick={() => setCreatingName(null)}
+                  className="shrink-0 text-brand-500 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Error Banner */}
+        {error && (
+          <div className="mb-4 px-4 py-3 rounded-lg bg-error-50 border border-error-200 text-sm text-error-700 dark:bg-error-500/10 dark:border-error-500/20 dark:text-error-400">
+            {error}
+            <button
+              onClick={() => setError(null)}
+              className="ml-2 underline hover:no-underline"
+            >
+              关闭
+            </button>
+          </div>
+        )}
+
+        {/* Loading State - only show for manual refresh or initial load */}
+        {(loading || manualRefreshing) && instances.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-20">
+            <svg className="w-10 h-10 text-brand-500 animate-spin" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+            </svg>
+            <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">加载实例列表...</p>
+          </div>
+        )}
+
+        {/* Empty State */}
+        {!loading && filteredInstances.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-20">
+            <div className="flex size-16 items-center justify-center rounded-2xl bg-gray-100 dark:bg-gray-700">
+              <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+              </svg>
+            </div>
+            <h3 className="mt-4 text-base font-medium text-gray-900 dark:text-white">
+              {instances.length === 0 ? '暂无实例' : '无匹配实例'}
+            </h3>
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              {instances.length === 0
+                ? '点击"创建实例"按钮来部署你的第一个 OpenClaw 实例'
+                : '尝试调整筛选条件'}
+            </p>
+            {instances.length === 0 && (
+              <button
+                onClick={() => setCreateDialogOpen(true)}
+                className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-brand-500 hover:bg-brand-600 transition-colors shadow-theme-sm"
+              >
+                <PlusIcon className="w-4 h-4" />
+                创建实例
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Instance Grid */}
+        {filteredInstances.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {filteredInstances.map((instance) => (
+              <InstanceCard
+                key={instance.id}
+                instance={instance}
+                isDefault={instance.id === defaultInstanceId}
+                isOperating={operatingId === instance.id}
+                onStart={handleStart}
+                onStop={handleStop}
+                onDelete={handleDelete}
+                onSetDefault={handleSetDefault}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Create Dialog */}
+      <CreateInstanceDialog
+        open={createDialogOpen}
+        onClose={() => setCreateDialogOpen(false)}
+        onSubmit={handleCreate}
+        isSubmitting={creating}
+      />
+
+      {/* Delete Confirm Dialog */}
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title="删除实例"
+        message={`确定要删除实例「${deleteTarget?.name}」吗？删除后容器将被移除，相关数据将被保留。`}
+        confirmLabel="确认删除"
+        cancelLabel="取消"
+        variant="danger"
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+      />
+    </div>
+  );
+};

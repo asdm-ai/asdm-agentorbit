@@ -1,9 +1,9 @@
 import React from 'react';
-import { ChatIcon, SettingIcon } from '../../icons';
+import { ChatIcon, SettingIcon, BoxCubeIcon } from '../../icons';
 
 export interface HeaderProps {
-  currentView: 'chat' | 'settings';
-  onViewChange: (view: 'chat' | 'settings') => void;
+  currentView: 'chat' | 'instances' | 'settings';
+  onViewChange: (view: 'chat' | 'instances' | 'settings') => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({ currentView, onViewChange }) => {
@@ -39,6 +39,17 @@ export const Header: React.FC<HeaderProps> = ({ currentView, onViewChange }) => 
           >
             <ChatIcon className="w-4 h-4" />
             <span className="hidden sm:inline">对话</span>
+          </button>
+          <button
+            onClick={() => onViewChange('instances')}
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-all ${
+              currentView === 'instances'
+                ? 'bg-white dark:bg-gray-700 text-brand-600 dark:text-brand-400 shadow-sm'
+                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+            }`}
+          >
+            <BoxCubeIcon className="w-4 h-4" />
+            <span className="hidden sm:inline">实例</span>
           </button>
           <button
             onClick={() => onViewChange('settings')}

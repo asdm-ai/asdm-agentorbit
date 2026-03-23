@@ -6,6 +6,8 @@
 
 // ==================== Types ====================
 
+import type { Instance, CreateInstanceRequest } from '../types/instance';
+
 export interface SendMessageRequest {
   message: string;
   sessionId?: string;
@@ -381,6 +383,113 @@ export class ApiClient {
    */
   updateBaseUrl(baseUrl: string): void {
     this.baseUrl = baseUrl;
+  }
+
+  // ==================== Instance API ====================
+
+  /**
+   * 获取所有实例
+   */
+  async getInstances(): Promise<Instance[]> {
+    const url = `${this.baseUrl}/api/instances`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const result = await this.handleResponse<{ success: true; data: Instance[] }>(response);
+    return result.data;
+  }
+
+  /**
+   * 获取实例详情
+   */
+  async getInstance(id: string): Promise<Instance> {
+    const url = `${this.baseUrl}/api/instances/${id}`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const result = await this.handleResponse<{ success: true; data: Instance }>(response);
+    return result.data;
+  }
+
+  /**
+   * 创建实例
+   */
+  async createInstance(request: CreateInstanceRequest): Promise<Instance> {
+    const url = `${this.baseUrl}/api/instances`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify(request),
+    });
+    const result = await this.handleResponse<{ success: true; data: Instance }>(response);
+    return result.data;
+  }
+
+  /**
+   * 启动实例
+   */
+  async startInstance(id: string): Promise<Instance> {
+    const url = `${this.baseUrl}/api/instances/${id}/start`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: this.getHeaders(),
+    });
+    const result = await this.handleResponse<{ success: true; data: Instance }>(response);
+    return result.data;
+  }
+
+  /**
+   * 停止实例
+   */
+  async stopInstance(id: string): Promise<Instance> {
+    const url = `${this.baseUrl}/api/instances/${id}/stop`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: this.getHeaders(),
+    });
+    const result = await this.handleResponse<{ success: true; data: Instance }>(response);
+    return result.data;
+  }
+
+  /**
+   * 删除实例
+   */
+  async deleteInstance(id: string, removeData = false): Promise<void> {
+    const url = `${this.baseUrl}/api/instances/${id}?removeData=${removeData}`;
+    const response = await fetch(url, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+    });
+    await this.handleResponse<{ success: true }>(response);
+  }
+
+  /**
+   * 设置默认实例
+   */
+  async setDefaultInstance(id: string): Promise<Instance> {
+    const url = `${this.baseUrl}/api/instances/${id}/set-default`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: this.getHeaders(),
+    });
+    const result = await this.handleResponse<{ success: true; data: Instance }>(response);
+    return result.data;
+  }
+
+  /**
+   * 获取默认实例
+   */
+  async getDefaultInstance(): Promise<Instance | null> {
+    const url = `${this.baseUrl}/api/instances/default`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    if (response.status === 404) return null;
+    const result = await this.handleResponse<{ success: true; data: Instance }>(response);
+    return result.data;
   }
 }
 

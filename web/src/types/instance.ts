@@ -1,0 +1,39 @@
+/**
+ * 实例管理类型定义
+ */
+
+export type DeploymentType = 'docker' | 'kubernetes';
+
+export type InstanceStatus = 'creating' | 'running' | 'stopped' | 'error' | 'terminated';
+
+export interface InstanceMetadata {
+  containerId?: string;
+  image?: string;
+  podName?: string;
+  namespace?: string;
+  serviceName?: string;
+  cpu?: string;
+  memory?: string;
+  [key: string]: unknown;
+}
+
+export interface Instance {
+  id: string;
+  name: string;
+  type: DeploymentType;
+  status: InstanceStatus;
+  endpoint: string;
+  port: number;
+  token: string;
+  createdAt: string;
+  updatedAt: string;
+  metadata: InstanceMetadata;
+}
+
+export interface CreateInstanceRequest {
+  name: string;
+  type: DeploymentType;
+  image?: string;
+  cpu?: string;
+  memory?: string;
+}
