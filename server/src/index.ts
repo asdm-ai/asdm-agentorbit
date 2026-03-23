@@ -254,8 +254,9 @@ savePid();
 // 初始化并启动服务器
 async function startServer() {
   try {
-    // 初始化实例存储
-    await getInstanceStorage().initialize();
+    // 初始化实例存储（使用环境变量中的数据目录）
+    const dataDir = process.env.OPENCLAW_DATA_DIR || './data/instances';
+    await getInstanceStorage(dataDir).initialize();
 
     // 初始化主 WebSocket 服务器
     initializeWebSocket(httpServer);

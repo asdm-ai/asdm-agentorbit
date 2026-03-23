@@ -19,6 +19,7 @@
       "${OPENCLAW_MODEL_PROVIDER}": {
         "baseUrl": "${OPENCLAW_MODEL_BASE_URL}",
         "api": "openai-completions",
+        "apiKey": "${OPENCLAW_MODEL_API_KEY}",
         "models": [
           {
             "id": "${OPENCLAW_MODEL_ID}",

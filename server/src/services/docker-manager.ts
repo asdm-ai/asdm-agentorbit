@@ -164,16 +164,41 @@ export class DockerManager {
       const templatePath = path.join(process.cwd(), 'config', 'templates', 'openclaw.json');
       try {
         let template = await fs.readFile(templatePath, 'utf-8');
-        // 将 ${VAR} 替换为 process.env 中的实际值
-        // 字符串值在模板中已有引号，数字/布尔值不需要引号，直接替换即可
+        
+        // 定义已知的模板变量列表（不包括动态生成的变量）
+        const knownTemplateVars = [
+          'OPENCLAW_MODEL_PROVIDER',
+          'OPENCLAW_MODEL_BASE_URL', 
+          'OPENCLAW_MODEL_ID',
+          'OPENCLAW_MODEL_NAME',
+          'OPENCLAW_MODEL_ALIAS',
+          'OPENCLAW_MODEL_REASONING',
+          'OPENCLAW_MODEL_CONTEXT_WINDOW',
+          'OPENCLAW_MODEL_MAX_TOKENS',
+          'OPENCLAW_MAX_CONCURRENT',
+          'OPENCLAW_SEARCH_PROVIDER',
+          'OPENCLAW_SEARCH_API_KEY',
+          'OPENCLAW_GATEWAY_AUTH_MODE',
+          'OPENCLAW_GATEWAY_PASSWORD',
+          'OPENCLAW_CONTROL_UI_ORIGIN_1',
+          'OPENCLAW_CONTROL_UI_ORIGIN_2',
+          'OPENCLAW_MODEL_API_KEY'
+        ];
+        
+        // 只替换已知的模板变量，动态生成的变量（如 OPENCLAW_LAST_TOUCHED_AT）由容器运行时处理
         template = template.replace(/\$\{([^}]+)\}/g, (_, varName) => {
-          const value = process.env[varName];
-          if (value === undefined || value === '') {
-            console.warn('[docker-manager] Template variable ${' + varName + '} not set in .env');
-            return '';
+          if (knownTemplateVars.includes(varName)) {
+            const value = process.env[varName];
+            if (value === undefined || value === '') {
+              console.warn('[docker-manager] Template variable ${' + varName + '} not set in .env');
+              return '';
+            }
+            return value;
           }
-          return value;
+          // 对于未知变量（如动态生成的 OPENCLAW_LAST_TOUCHED_AT），保持原样
+          return `\${${varName}}`;
         });
+        
         await fs.writeFile(configPath, template, 'utf-8');
         console.log(`Generated openclaw.json from template: ${templatePath}`);
       } catch (templateErr) {
@@ -488,7 +513,7 @@ export class DockerManager {
       'OPENCLAW_GATEWAY_PASSWORD',
       'OPENCLAW_CONTROL_UI_ORIGIN_1',
       'OPENCLAW_CONTROL_UI_ORIGIN_2',
-      'MOONSHOT_API_KEY',
+      'OPENCLAW_MODEL_API_KEY',
     ];
 
     const missing = templateVarNames.filter(key => !process.env[key] || process.env[key] === '');

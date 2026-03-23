@@ -3,13 +3,11 @@ import { ChatContainer } from '../components/chat/ChatContainer';
 import { MessageList } from '../components/chat/MessageList';
 import { MessageInput } from '../components/chat/MessageInput';
 import { ConnectionModeToggle } from '../components/settings/ConnectionModeToggle';
-import { ModelSwitcher } from '../components/chat/ModelSwitcher';
 import { InstanceSwitcher } from '../components/chat/InstanceSwitcher';
 import { useChat } from '../hooks/useChat';
-import { useInstance } from '../hooks/useInstance';
 import { useChatStore } from '../stores/chatStore';
 import type { Attachment } from '../types/chat';
-import { ChatIcon, BoxCubeIcon } from '../icons';
+import { ChatIcon } from '../icons';
 
 export interface ChatPageProps {
   // TODO: 定义页面props
@@ -22,16 +20,6 @@ export interface ChatPageProps {
 export const ChatPage: React.FC<ChatPageProps> = () => {
   const { sendMessage, isLoading, isStreaming } = useChat();
   const { currentSession, createSession, currentSessionId } = useChatStore();
-  
-  // 实例管理
-  const { 
-    currentInstance, 
-  } = useInstance({
-    autoConnect: true,
-    onSwitch: (instance) => {
-      console.log('[ChatPage] Switched to instance:', instance.name);
-    },
-  });
 
   // 解析嵌入模式参数
   const isEmbeddingMode = useMemo(() => {
@@ -101,34 +89,6 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
 
             {/* Right side - Stats and Controls */}
             <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-              {/* Instance Info */}
-              {currentInstance ? (
-                <div 
-                  className="flex items-center gap-2 px-3 py-2 bg-white/60 dark:bg-white/10 backdrop-blur-sm hover:bg-white/80 dark:hover:bg-white/20 transition-colors cursor-pointer"
-                  onClick={() => {
-                    // 点击跳转到实例管理页面
-                    const event = new CustomEvent('navigate', { detail: { view: 'instances' } });
-                    window.dispatchEvent(event);
-                  }}
-                  title="点击管理实例"
-                >
-                  <BoxCubeIcon className="w-4 h-4 text-brand-500" />
-                  <span className="text-sm font-medium text-gray-900 dark:text-white max-w-[100px] truncate">
-                    {currentInstance.name}
-                  </span>
-                  <span className={`h-1.5 w-1.5 rounded-full ${
-                    currentInstance.status === 'running' ? 'bg-success-500' : 
-                    currentInstance.status === 'creating' ? 'bg-brand-500' : 
-                    currentInstance.status === 'error' ? 'bg-error-500' : 'bg-gray-400'
-                  }`} />
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 px-3 py-2 bg-white/60 dark:bg-white/10 backdrop-blur-sm">
-                  <BoxCubeIcon className="w-4 h-4 text-gray-400" />
-                  <span className="text-sm text-gray-500 dark:text-gray-400">无实例</span>
-                </div>
-              )}
-
               {/* Session Stats */}
               <div className="flex items-center gap-2 px-3 py-2 bg-white/60 dark:bg-white/10 backdrop-blur-sm hover:bg-white/80 dark:hover:bg-white/20 transition-colors">
                 <ChatIcon className="w-4 h-4 text-gray-600 dark:text-gray-300" />
@@ -143,7 +103,6 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
                     console.log('[ChatPage] Instance switched:', instance.name);
                   }}
                 />
-                <ModelSwitcher />
                 <ConnectionModeToggle />
               </div>
             </div>

@@ -234,15 +234,17 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
   
   /**
    * 初始化：获取实例列表并连接到默认实例
+   * 只有当实例列表不为空时才建立连接
    */
   useEffect(() => {
     const initialize = async () => {
       await fetchInstances();
       
       // 获取当前 store 中的实例（fetchInstances 可能会设置默认实例）
-      const { currentInstance: storeCurrentInstance } = useInstanceStore.getState();
+      const { currentInstance: storeCurrentInstance, instances } = useInstanceStore.getState();
       
-      if (storeCurrentInstance && autoConnect) {
+      // 只有当实例列表不为空且有当前实例时才连接
+      if (instances.length > 0 && storeCurrentInstance && autoConnect) {
         await connectToInstance(storeCurrentInstance);
       }
     };
@@ -259,12 +261,13 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
   
   /**
    * 当当前实例变化时，更新连接
+   * 只有当实例列表不为空时才尝试连接
    */
   useEffect(() => {
-    if (currentInstance && autoConnect && !isConnectedRef.current) {
+    if (currentInstance && autoConnect && !isConnectedRef.current && instances.length > 0) {
       connectToInstance(currentInstance);
     }
-  }, [currentInstance, autoConnect, connectToInstance]);
+  }, [currentInstance, autoConnect, connectToInstance, instances.length]);
   
   return {
     // 当前实例
