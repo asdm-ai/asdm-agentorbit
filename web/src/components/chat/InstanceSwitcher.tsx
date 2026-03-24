@@ -1,7 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useInstanceStore } from '../../stores/instanceStore';
-import type { Instance, InstanceStatus } from '../../types/instance';
-import { ChevronDownIcon, BoxCubeIcon, LoaderIcon, RefreshIcon } from '../../icons';
+import type { Instance, InstanceStatus, DeploymentType } from '../../types/instance';
+import { ChevronDownIcon, BoxCubeIcon, LoaderIcon, RefreshIcon, PlusIcon } from '../../icons';
+import { CreateInstanceDialog } from '../instance/CreateInstanceDialog';
+import { getMainApiClient } from '../../services/apiClient';
 
 // 状态配置
 const statusConfig: Record<InstanceStatus, { label: string; color: string; bgColor: string; dotColor: string }> = {
@@ -43,6 +45,9 @@ export interface InstanceSwitcherProps {
 
 export const InstanceSwitcher: React.FC<InstanceSwitcherProps> = ({ onSwitch }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [dropUp, setDropUp] = useState(false);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   
   const {
@@ -97,6 +102,22 @@ export const InstanceSwitcher: React.FC<InstanceSwitcherProps> = ({ onSwitch }) 
     await fetchInstances();
   };
 
+  // 创建实例
+  const handleCreateInstance = async (data: { name: string; type: DeploymentType; cpu?: string; memory?: string; image?: string }) => {
+    setIsCreating(true);
+    try {
+      const api = getMainApiClient();
+      await api.createInstance(data);
+      await fetchInstances();
+      setShowCreateDialog(false);
+      setIsOpen(false);
+    } catch (error) {
+      console.error('[InstanceSwitcher] Failed to create instance:', error);
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
   // 当前实例状态
   const currentStatus = currentInstance ? statusConfig[currentInstance.status] : null;
 
@@ -107,7 +128,15 @@ export const InstanceSwitcher: React.FC<InstanceSwitcherProps> = ({ onSwitch }) 
     <div className="relative" ref={dropdownRef}>
       {/* 当前实例指示器 / 触发按钮 */}
       <button
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => {
+          // 计算下拉方向：下方空间不足时向上展开
+          if (!isOpen && dropdownRef.current) {
+            const rect = dropdownRef.current.getBoundingClientRect();
+            const spaceBelow = window.innerHeight - rect.bottom;
+            setDropUp(spaceBelow < 280);
+          }
+          setIsOpen(!isOpen);
+        }}
         disabled={isSwitching}
         className="flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors bg-white border border-gray-200 hover:bg-gray-50 dark:bg-gray-800 dark:border-gray-700 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
       >
@@ -141,7 +170,7 @@ export const InstanceSwitcher: React.FC<InstanceSwitcherProps> = ({ onSwitch }) 
 
       {/* 下拉选择列表 */}
       {isOpen && (
-        <div className="absolute left-0 right-0 top-full z-50 mt-1 w-72 border border-gray-200 bg-white shadow-theme-lg dark:border-gray-700 dark:bg-gray-800">
+        <div className={`absolute right-0 z-50 w-72 border border-gray-200 bg-white shadow-theme-lg dark:border-gray-700 dark:bg-gray-800 ${dropUp ? 'bottom-full mb-1' : 'top-full mt-1'}`}>
           {/* 头部 */}
           <div className="flex items-center justify-between px-3 py-2 border-b border-gray-200 dark:border-gray-700">
             <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
@@ -163,9 +192,13 @@ export const InstanceSwitcher: React.FC<InstanceSwitcherProps> = ({ onSwitch }) 
               <div className="px-3 py-4 text-center">
                 <BoxCubeIcon className="w-8 h-8 mx-auto text-gray-300 dark:text-gray-600 mb-2" />
                 <p className="text-sm text-gray-500 dark:text-gray-400">暂无可用实例</p>
-                <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                  请前往实例管理页面创建
-                </p>
+                <button
+                  onClick={(e) => { e.stopPropagation(); setShowCreateDialog(true); }}
+                  className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 transition-colors dark:text-brand-400 dark:hover:text-brand-300 dark:bg-brand-500/10 dark:hover:bg-brand-500/20"
+                >
+                  <PlusIcon className="w-3.5 h-3.5" />
+                  创建实例
+                </button>
               </div>
             ) : (
               availableInstances.map((instance) => {
@@ -233,15 +266,25 @@ export const InstanceSwitcher: React.FC<InstanceSwitcherProps> = ({ onSwitch }) 
           </div>
 
           {/* 底部操作 */}
-          {availableInstances.length > 0 && (
-            <div className="border-t border-gray-200 dark:border-gray-700 px-3 py-2">
-              <p className="text-xs text-gray-400 dark:text-gray-500">
-                只有运行中的实例可以切换
-              </p>
-            </div>
-          )}
+          <div className="border-t border-gray-200 dark:border-gray-700 px-3 py-2">
+            <button
+              onClick={(e) => { e.stopPropagation(); setShowCreateDialog(true); }}
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 transition-colors dark:text-brand-400 dark:hover:text-brand-300 dark:bg-brand-500/10 dark:hover:bg-brand-500/20"
+            >
+              <PlusIcon className="w-3.5 h-3.5" />
+              创建新实例
+            </button>
+          </div>
         </div>
       )}
+
+      {/* 创建实例弹窗 */}
+      <CreateInstanceDialog
+        open={showCreateDialog}
+        onClose={() => setShowCreateDialog(false)}
+        onSubmit={handleCreateInstance}
+        isSubmitting={isCreating}
+      />
     </div>
   );
 };

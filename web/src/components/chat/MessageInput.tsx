@@ -3,6 +3,7 @@ import { Attachment } from '../../types/chat';
 import { AttachmentUpload } from './AttachmentUpload';
 import { FileIcon, CloseIcon, SendIcon, LoaderIcon } from '../../icons';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { useInstanceStore } from '../../stores/instanceStore';
 import { useWebSocketStatus } from '../../hooks/useWebSocketStatus';
 
 // Get base URL for subpath deployment support
@@ -18,7 +19,12 @@ export const MessageInput: React.FC<MessageInputProps> = ({ onSend, disabled = f
   const [message, setMessage] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const { connectionMode } = useSettingsStore();
+  const { instances } = useInstanceStore();
+  const hasInstances = instances.length > 0;
   const { status: wsStatus, handleReconnect } = useWebSocketStatus();
+
+  // 连接是否可用：HTTP 模式或有实例且 WS 已连接
+  const isConnectionReady = connectionMode === 'http' || (hasInstances && wsStatus === 'CONNECTED');
 
   // 获取状态配置
   const getStatusConfig = () => {
@@ -121,7 +127,8 @@ export const MessageInput: React.FC<MessageInputProps> = ({ onSend, disabled = f
         {/* 状态栏 */}
         <div className="flex items-center justify-between mb-2 max-w-3xl mx-auto">
           <div className="flex items-center gap-3">
-            {/* 连接状态指示器 */}
+            {/* 连接状态指示器 - 仅当存在实例时显示 */}
+            {hasInstances && (
             <div
               onClick={handleReconnect}
               className={`inline-flex items-center gap-1.5 px-2 py-0.5 ${statusConfig.bgColor} transition-colors ${connectionMode === 'ws' ? 'cursor-pointer hover:opacity-80' : ''}`}
@@ -137,6 +144,7 @@ export const MessageInput: React.FC<MessageInputProps> = ({ onSend, disabled = f
                 {statusConfig.label}
               </span>
             </div>
+            )}
             {/* 生成状态提示 */}
             {isStreaming && (
               <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-brand-50 dark:bg-brand-500/10 transition-colors">
@@ -186,15 +194,15 @@ export const MessageInput: React.FC<MessageInputProps> = ({ onSend, disabled = f
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="输入消息... (Enter 发送, Shift+Enter 换行)"
-              disabled={disabled}
+              placeholder={!hasInstances ? '请先创建实例' : '输入消息... (Enter 发送, Shift+Enter 换行)'}
+              disabled={disabled || !isConnectionReady}
               className="w-full min-h-[3rem] max-h-48 p-3 border border-gray-300 dark:border-gray-600 resize-y text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent disabled:bg-gray-100 dark:disabled:bg-gray-800 disabled:cursor-not-allowed transition-colors"
             />
           </div>
-          <AttachmentUpload onUpload={handleUpload} disabled={disabled} />
+          <AttachmentUpload onUpload={handleUpload} disabled={disabled || !isConnectionReady} />
           <button
             type="submit"
-            disabled={disabled || (!message.trim() && attachments.length === 0)}
+            disabled={disabled || !isConnectionReady || (!message.trim() && attachments.length === 0)}
             className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-brand-500 hover:bg-brand-600 disabled:bg-gray-400 transition-colors disabled:cursor-not-allowed"
           >
             {disabled ? (
