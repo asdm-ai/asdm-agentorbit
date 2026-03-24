@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
 import type { Instance } from '../types/instance';
 import { getMainApiClient } from '../services/apiClient';
+import { useChatStore } from './chatStore';
 
 export interface InstanceState {
   // 当前选中的实例
@@ -217,6 +218,11 @@ export const useInstanceStore = create<InstanceState>()(
               currentInstanceId: instanceId,
               isSwitching: false,
             });
+
+            // 切换实例后，清空当前会话并创建新会话
+            const chatStore = useChatStore.getState();
+            chatStore.clearMessages();
+            chatStore.createSession();
 
             return true;
           } catch (error) {

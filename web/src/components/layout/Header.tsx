@@ -19,10 +19,10 @@ export const Header: React.FC<HeaderProps> = ({ currentView, onViewChange }) => 
           </div>
           <div>
             <h1 className="text-base font-semibold text-gray-900 dark:text-white">
-              OpenClaw Channel
+              ASDM ClawNet
             </h1>
             <p className="text-xs text-gray-500 dark:text-gray-400 hidden sm:block">
-              AI 智能对话平台
+              智能对话平台
             </p>
           </div>
         </div>
@@ -64,18 +64,8 @@ export const Header: React.FC<HeaderProps> = ({ currentView, onViewChange }) => 
           </button>
         </div>
 
-        {/* Right side - Status indicator */}
-        <div className="flex items-center gap-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-green-50 dark:bg-green-500/10">
-            <span className="flex h-2 w-2 relative">
-              <span className="animate-ping absolute inline-flex h-full w-full bg-green-500 opacity-75"></span>
-              <span className="relative inline-flex h-2 w-2 bg-green-500"></span>
-            </span>
-            <span className="text-xs font-medium text-green-700 dark:text-green-400">
-              在线
-            </span>
-          </div>
-        </div>
+        {/* Right side - placeholder for balance */}
+        <div className="w-20" />
       </div>
     </header>
   );

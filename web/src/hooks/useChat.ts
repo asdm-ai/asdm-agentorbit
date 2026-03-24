@@ -37,17 +37,33 @@ export const useChat = () => {
     // 检查是否连接到实例 Gateway（通过 /_instance/ 路径）
     // 如果是，跳过 useChat 的 WebSocket 初始化，由 useInstance 负责连接
     const isInstanceGateway = apiBaseUrl && (
-      apiBaseUrl.includes('/_instance/') || 
+      apiBaseUrl.includes('/_instance/') ||
       apiBaseUrl.match(/:\d+\/_instance\/\d+/) !== null
     );
-    
-    if (isInstanceGateway) {
-      console.log('[useChat] Instance Gateway detected (URL contains /_instance/), skipping Channel WebSocket connection. apiBaseUrl:', apiBaseUrl);
-      // 确保断开任何现有的 Channel WebSocket 连接
-      chatService.disconnectWS();
-      return () => {
-        chatService.disconnectWS();
-      };
+
+    // 检查现有的 WebSocket 是否是实例连接
+    const currentWsUrl = (chatService as any).wsBaseUrl;
+    const isInstanceWSConnected = currentWsUrl && (
+      currentWsUrl.includes('/_instance/') ||
+      currentWsUrl.match(/:\d+\/_instance\/\d+/) !== null
+    );
+
+    if (isInstanceGateway || isInstanceWSConnected) {
+      console.log('[useChat] Instance Gateway detected (URL contains /_instance/), skipping Channel WebSocket connection. apiBaseUrl:', apiBaseUrl, 'currentWsUrl:', currentWsUrl);
+      // 如果是实例连接，不要断开！由 useInstance 负责管理
+      if (isInstanceGateway) {
+        return () => {
+          // 即使组件卸载，也不断开实例 WebSocket
+          // 如果当前是实例 WebSocket，不做任何清理
+          console.log('[useChat] Skipping cleanup - instance WebSocket should not be disconnected by useChat');
+        };
+      }
+      // 如果当前有实例连接但 apiBaseUrl 还没更新，也保持连接
+      if (isInstanceWSConnected) {
+        return () => {
+          console.log('[useChat] Skipping cleanup - existing instance WebSocket should not be disconnected');
+        };
+      }
     }
     
     console.log('[useChat] Not instance gateway, continuing with Channel WebSocket connection');

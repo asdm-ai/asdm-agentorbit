@@ -36,14 +36,14 @@ export const MessageInput: React.FC<MessageInputProps> = ({ onSend, disabled = f
           color: 'bg-green-500',
           textColor: 'text-green-600 dark:text-green-400',
           bgColor: 'bg-green-50 dark:bg-green-500/10',
-          label: 'WS 已连接'
+          label: '已连接'
         };
       case 'CONNECTING':
         return {
           color: 'bg-yellow-500',
           textColor: 'text-yellow-600 dark:text-yellow-400',
           bgColor: 'bg-yellow-50 dark:bg-yellow-500/10',
-          label: 'WS 连接中'
+          label: '连接中'
         };
       case 'DISCONNECTED':
       case 'CLOSING':
@@ -51,14 +51,14 @@ export const MessageInput: React.FC<MessageInputProps> = ({ onSend, disabled = f
           color: 'bg-red-500',
           textColor: 'text-red-600 dark:text-red-400',
           bgColor: 'bg-red-50 dark:bg-red-500/10',
-          label: 'WS 已断开'
+          label: '已断开'
         };
       default:
         return {
           color: 'bg-gray-400',
           textColor: 'text-gray-500 dark:text-gray-400',
           bgColor: 'bg-gray-50 dark:bg-gray-500/10',
-          label: 'WS 未初始化'
+          label: '未初始化'
         };
     }
   };

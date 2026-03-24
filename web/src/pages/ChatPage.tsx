@@ -2,10 +2,10 @@ import React, { useEffect, useMemo } from 'react';
 import { ChatContainer } from '../components/chat/ChatContainer';
 import { MessageList } from '../components/chat/MessageList';
 import { MessageInput } from '../components/chat/MessageInput';
-import { ConnectionModeToggle } from '../components/settings/ConnectionModeToggle';
 import { InstanceSwitcher } from '../components/chat/InstanceSwitcher';
 import { useChat } from '../hooks/useChat';
 import { useChatStore } from '../stores/chatStore';
+import { useInstance } from '../hooks/useInstance';
 import type { Attachment } from '../types/chat';
 import { ChatIcon } from '../icons';
 
@@ -21,6 +21,23 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
   const { sendMessage, isLoading, isStreaming } = useChat();
   const { currentSession, createSession, currentSessionId } = useChatStore();
 
+  // 使用 useInstance hook 管理实例状态和连接
+  // 关键逻辑：
+  // 1. 首先检查实例下拉列表中是否存在可用实例
+  // 2. 如果存在，则立即开始连接测试
+  // 3. 如果不存在，MessageInput 中的连接状态指示器会显示断开状态
+  const {
+    currentInstance,
+    instances,
+    isLoading: isInstancesLoading,
+    reconnectToInstance,
+  } = useInstance({
+    onSwitch: (instance) => {
+      console.log('[ChatPage] Instance switched:', instance.name);
+    },
+    autoConnect: true, // 自动连接到实例
+  });
+
   // 解析嵌入模式参数
   const isEmbeddingMode = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
@@ -34,6 +51,45 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
       createSession();
     }
   }, [currentSessionId, createSession]);
+
+  // 过滤可用的实例（排除已终止的）
+  const availableInstances = useMemo(() => {
+    return instances.filter((i) => i.status !== 'terminated');
+  }, [instances]);
+
+  // 监听实例初始化：当实例列表加载完成后
+  // 1. 如果存在可用实例且有当前实例，会通过 useInstance 自动连接
+  // 2. 如果不存在可用实例，ConnectionModeToggle 会显示断开状态
+  useEffect(() => {
+    if (!isInstancesLoading && availableInstances.length === 0) {
+      console.log('[ChatPage] No available instances, WS indicator will show disconnected state');
+    } else if (!isInstancesLoading && currentInstance) {
+      console.log('[ChatPage] Instance available, WS connection should be active:', currentInstance.name);
+    }
+  }, [isInstancesLoading, availableInstances.length, currentInstance]);
+
+  // 监听实例切换：当 InstanceSwitcher 切换实例后，确保连接到新实例
+  // InstanceSwitcher 使用 useInstanceStore.switchInstance 更新 store，
+  // 这里监听 currentInstance 变化并触发重新连接
+  const previousInstanceIdRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    // 跳过初始加载（previousInstanceIdRef 还未设置）
+    if (previousInstanceIdRef.current === null) {
+      previousInstanceIdRef.current = currentInstance?.id || null;
+      return;
+    }
+
+    // 实例 ID 发生变化
+    if (currentInstance?.id !== previousInstanceIdRef.current) {
+      console.log('[ChatPage] Instance changed from', previousInstanceIdRef.current, 'to', currentInstance?.id);
+      previousInstanceIdRef.current = currentInstance?.id || null;
+
+      // 如果有新实例且是 running 状态，触发重新连接
+      if (currentInstance && currentInstance.status === 'running') {
+        reconnectToInstance(currentInstance);
+      }
+    }
+  }, [currentInstance, reconnectToInstance]);
 
   const handleSendMessage = async (content: string, attachments?: Attachment[]) => {
     await sendMessage(content, attachments || [], {
@@ -98,12 +154,11 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
 
               {/* Controls */}
               <div className="flex items-center gap-2">
-                <InstanceSwitcher 
+                <InstanceSwitcher
                   onSwitch={(instance) => {
                     console.log('[ChatPage] Instance switched:', instance.name);
                   }}
                 />
-                <ConnectionModeToggle />
               </div>
             </div>
           </div>
