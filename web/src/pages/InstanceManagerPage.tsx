@@ -262,7 +262,7 @@ export const InstanceManagerPage: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
+    <div className="flex flex-col h-full w-full min-w-0 overflow-hidden">
       {/* Hero Header Section */}
       <div className="relative overflow-visible bg-gradient-to-br from-brand-100 via-brand-50 to-purple-100 dark:from-brand-900/40 dark:via-brand-800/30 dark:to-purple-900/40">
         {/* Background decoration */}
@@ -272,10 +272,10 @@ export const InstanceManagerPage: React.FC = () => {
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-brand-200/20 blur-3xl" />
         </div>
 
-        <div className="relative z-10 px-4 py-4 sm:px-6 sm:py-5">
+        <div className="relative z-10 mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-5">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             {/* Left side - Title */}
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
                 <BoxCubeIcon className="w-6 h-6" />
                 实例管理
@@ -316,7 +316,7 @@ export const InstanceManagerPage: React.FC = () => {
 
       {/* Filters & Actions */}
       <div className="shrink-0 px-4 sm:px-6 py-3 bg-white dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700">
-        <div className="flex items-center gap-3">
+        <div className="mx-auto max-w-7xl flex items-center gap-3">
           <div className="flex items-center gap-2">
             <FilterIcon className="w-4 h-4 text-gray-400" />
             <CustomDropdown
@@ -346,7 +346,8 @@ export const InstanceManagerPage: React.FC = () => {
       </div>
 
       {/* Content Area */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar p-6 bg-gray-50 dark:bg-gray-900">
+      <div className="flex-1 overflow-y-auto custom-scrollbar bg-gray-50 dark:bg-gray-900">
+        <div className="mx-auto max-w-7xl p-4 sm:p-6">
         {/* Creating Progress Banner */}
         {(creatingName || statusCounts.creating > 0) && (
           <div className="mb-4 px-4 py-3 bg-brand-50 border border-brand-200 dark:bg-brand-500/10 dark:border-brand-500/20">
@@ -446,7 +447,7 @@ export const InstanceManagerPage: React.FC = () => {
 
         {/* Instance Grid */}
         {filteredInstances.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredInstances.map((instance) => (
               <InstanceCard
                 key={instance.id}
@@ -461,9 +462,8 @@ export const InstanceManagerPage: React.FC = () => {
             ))}
           </div>
         )}
+        </div>
       </div>
-
-      {/* Create Dialog */}
       <CreateInstanceDialog
         open={createDialogOpen}
         onClose={() => setCreateDialogOpen(false)}

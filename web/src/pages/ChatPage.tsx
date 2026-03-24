@@ -121,7 +121,7 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
   }
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
+    <div className="flex flex-col h-full w-full min-w-0 overflow-hidden">
       {/* Hero Header Section */}
       <div className="relative overflow-visible bg-gradient-to-br from-brand-100 via-brand-50 to-purple-100 dark:from-brand-900/40 dark:via-brand-800/30 dark:to-purple-900/40">
         {/* Background decoration */}
@@ -134,7 +134,7 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
         <div className="relative z-10 px-4 py-4 sm:px-6 sm:py-5">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             {/* Left side - Title */}
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
                 智能对话助手
               </h1>
@@ -152,14 +152,12 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
                 <span className="text-xs text-gray-600 dark:text-gray-300">消息</span>
               </div>
 
-              {/* Controls */}
-              <div className="flex items-center gap-2">
-                <InstanceSwitcher
-                  onSwitch={(instance) => {
-                    console.log('[ChatPage] Instance switched:', instance.name);
-                  }}
-                />
-              </div>
+              {/* Instance Switcher */}
+              <InstanceSwitcher
+                onSwitch={(instance) => {
+                  console.log('[ChatPage] Instance switched:', instance.name);
+                }}
+              />
             </div>
           </div>
         </div>
