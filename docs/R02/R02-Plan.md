@@ -91,7 +91,7 @@
 | | 任务 3.1: 实例管理页面 | ✅ 已完成 | [实施文档](./R02-Phase3-1-Implementation.md) |
 | | 任务 3.2: 一键创建实例 | ✅ 已完成 | 基于模板 + .env 默认值一键创建 |
 | | 任务 3.3: 实例切换功能 | ✅ 已完成 | [实施文档](./R02-Phase3-3-Implementation.md) |
-| | 任务 3.4: 状态监控展示 | ⏳ 待开始 | |
+| | 任务 3.4: 状态监控展示 | 🚧 部分完成 | 实时状态动画 + 资源监控已完成，操作日志和错误详情待实现 |
 | **Phase 4** | **连接集成与测试** | 🚧 部分完成 | 实例代理基础设施已就绪（仅 WebSocket） |
 | | 任务 4.1: 实例连接集成 | ✅ 已完成 | WebSocket 代理 + useInstance 自动连接（仅 WS，不支持 HTTP） |
 | | 任务 4.2: 多实例会话管理 | 🚧 进行中 | instanceStore 持久化 + 会话隔离基础已实现 |
@@ -151,6 +151,7 @@
 | GET | /api/instances/default | 获取默认实例 |
 | GET | /api/instances/type/:type | 按类型过滤 |
 | GET | /api/instances/status/:status | 按状态过滤 |
+| GET | /api/instances/:id/stats | 获取实例容器资源统计（CPU/内存） |
 
 > 详细内容参见 [R02-Phase1-Implementation.md](./R02-Phase1-Implementation.md) | [R02-Phase1-TestReport.md](./R02-Phase1-TestReport.md)
 
@@ -199,7 +200,7 @@
 
 **目标**：提供用户友好的实例管理 UI
 
-**当前状态**：任务 3.1、3.2、3.3 已完成，3.4 待开始
+**当前状态**：任务 3.1、3.2、3.3 已完成，3.4 部分完成（实时状态 + 资源监控），独立路由已配置
 
 #### 任务 3.1: 实例管理页面 ✅ 已完成
 
@@ -312,14 +313,32 @@
 
 > 详细内容参见 [R02-Phase3-3-Implementation.md](./R02-Phase3-3-Implementation.md)
 
-#### 任务 3.4: 状态监控展示
+#### 任务 3.4: 状态监控展示 🚧 部分完成
 
-增强实例状态展示：
+**完成日期**：2026-03-26（实时状态 + 资源监控）
 
-- 实时状态更新
-- 容器资源使用情况
+增强实例状态展示，已完成实时状态更新和容器资源监控：
+
+##### 已完成：实时状态更新
+
+- **左侧状态色条**：卡片左边框颜色根据状态动态变化（running=绿 / creating=蓝 / error=红 / stopped=灰）
+- **状态变化闪烁**：检测到状态变化时，卡片出现 2 秒 `ring-2` 高亮提示
+- **状态图标区分**：creating 显示旋转 Loader，error 显示警告三角，running 显示品牌色图标
+- 所有状态相关元素添加 `transition-colors duration-300` 平滑过渡
+
+##### 已完成：容器资源使用监控
+
+- **后端**：`docker-manager.ts` 新增 `getContainerStats()` 方法，调用 Docker Engine `container.stats({ stream: false })` API，计算 CPU%、内存用量/限制、网络 I/O、块 I/O、PID 数
+- **后端**：`instance-manager.ts` 新增 `getInstanceStats()` 封装方法
+- **后端**：`GET /api/instances/:id/stats` 端点，返回容器资源统计数据
+- **前端**：`ResourceMonitor.tsx` 新组件，CPU 和内存进度条，颜色自动分级（<60% 绿 / <80% 橙 / >=80% 红），700ms 平滑动画
+- **前端**：running 状态的 `InstanceCard` 自动展示 `ResourceMonitor` 面板
+- **前端**：`InstanceManagerPage` 每 5 秒并行请求所有 running 实例的 stats
+
+##### 待实现
+
 - 最近操作日志
-- 错误信息展示
+- 错误信息详情展示
 
 **验收标准**：
 
@@ -453,8 +472,9 @@
 | 数据获取 | fetch + RESTful API | 与后端 `/api/instances` 端点通信（`apiClient.ts`） |
 | 实例代理 | WebSocket 代理 | `instance-ws-proxy.ts`（仅 WS，不支持 HTTP） |
 | 健康检查 | node fetch | 容器内使用 `node -e "fetch(...)"` 替代 curl（容器内无 curl） |
-| UI 组件 | 自定义组件 | InstanceCard、CreateInstanceDialog、ConfirmDialog、InstanceSwitcher |
-| 自动刷新 | setInterval | 10秒轮询实例列表状态 |
+| UI 组件 | 自定义组件 | InstanceCard、CreateInstanceDialog、ConfirmDialog、InstanceSwitcher、ResourceMonitor |
+| 自动刷新 | setInterval | 10秒轮询实例列表，5秒轮询容器资源统计 |
+| 前端路由 | react-router-dom v6 | `/` → ChatPage（默认），`/instances` → InstanceManagerPage |
 | 前端构建 | Vite 5 + React 18 + TypeScript + Tailwind CSS 4 | 单页应用，支持嵌入模式 |
 | 后端框架 | Express 4 + TypeScript | RESTful API + WebSocket 双协议 |
 
@@ -489,7 +509,7 @@
 1. ~~**Phase 0**：镜像构建~~ ✅ 已完成
 2. ~~**Phase 1**：基础设施搭建~~ ✅ 已完成
 3. ~~**Phase 2**：Docker 集成~~ ✅ 已完成
-4. **Phase 3**：前端实例管理界面 🚧 任务 3.1/3.2/3.3 已完成，3.4 待开始
+4. **Phase 3**：前端实例管理界面 🚧 任务 3.1/3.2/3.3 已完成，3.4 部分完成
 5. **Phase 4**：连接集成与测试 🚧 任务 4.1 已完成，4.2/4.3 进行中，4.4 待开始
 6. **Phase 5**：生产环境优化 ⏳ 待开始
 
@@ -523,6 +543,8 @@
 | 删除确认体验不佳 | 原生 `window.confirm` 样式不统一 | 自定义 ConfirmDialog 组件，支持 danger/warning/default 变体 |
 | 实例状态不同步 | 容器状态变更后前端未及时更新 | 10秒自动轮询 + 手动刷新按钮 + 创建状态本地跟踪 |
 | 样式不一致 | 圆角值在不同组件中不统一 | 移除所有圆角样式（rounded-full/rounded-lg/rounded-2xl），保持扁平化设计 |
+| dockerode stats 类型缺失 | `container.stats({ stream: false })` 返回 Promise 但 TS 类型定义为 void | 使用 `as unknown as Promise<any>` 双重断言，直接 await 获取 JSON 数据 |
+| stats API 请求挂起 | 之前错误地将 Promise 当 stream 处理（`.on('data')`），导致永不 resolve | 改为 `await container.stats(...)` 直接解析 |
 
 ### Phase 3-4 代理集成过程中
 

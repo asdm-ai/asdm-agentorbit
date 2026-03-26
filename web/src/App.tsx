@@ -1,39 +1,29 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React from 'react';
+import { BrowserRouter, Routes, Route, Outlet } from 'react-router-dom';
 import { Header } from './components/layout/Header';
 import { ChatPage } from './pages/ChatPage';
 import { InstanceManagerPage } from './pages/InstanceManagerPage';
 
-export interface AppProps {
-  // TODO: 定义应用props
-}
-
-export const App: React.FC<AppProps> = () => {
-  const [currentView, setCurrentView] = useState<'chat' | 'instances'>('chat');
-
-  // 检查是否为嵌入模式
-  const isEmbeddingMode = useMemo(() => {
-    const params = new URLSearchParams(window.location.search);
-    const embedding = params.get('embedding');
-    return embedding === 'true' || embedding === '1';
-  }, []);
-
-  // 监听导航事件（从子组件跳转）
-  useEffect(() => {
-    const handleNavigate = (event: CustomEvent<{ view: 'chat' | 'instances' }>) => {
-      setCurrentView(event.detail.view);
-    };
-
-    window.addEventListener('navigate', handleNavigate as EventListener);
-    return () => window.removeEventListener('navigate', handleNavigate as EventListener);
-  }, []);
-
+function AppLayout() {
   return (
     <div className="flex h-screen flex-col bg-gray-50 dark:bg-gray-900">
-      {!isEmbeddingMode && <Header currentView={currentView} onViewChange={setCurrentView} />}
+      <Header />
       <main className="flex-1 flex overflow-hidden">
-        {currentView === 'chat' && <ChatPage />}
-        {currentView === 'instances' && <InstanceManagerPage />}
+        <Outlet />
       </main>
     </div>
+  );
+}
+
+export const App: React.FC = () => {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="/" element={<ChatPage />} />
+          <Route path="/instances" element={<InstanceManagerPage />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
   );
 };

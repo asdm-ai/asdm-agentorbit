@@ -304,4 +304,35 @@ router.post('/:id/set-default', async (req: Request<{ id: string }>, res: Respon
   }
 });
 
+/**
+ * GET /api/instances/:id/stats
+ * 获取实例容器资源统计
+ */
+router.get('/:id/stats', async (req: Request<{ id: string }>, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const manager = getInstanceManager();
+    const stats = await manager.getInstanceStats(id);
+
+    if (!stats) {
+      return res.status(404).json({
+        success: false,
+        error: 'Stats not available (instance may not be running)'
+      });
+    }
+
+    res.json({
+      success: true,
+      data: stats
+    });
+  } catch (error: any) {
+    console.error('Failed to get instance stats:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to get instance stats'
+    });
+  }
+});
+
 export default router;

@@ -418,6 +418,76 @@ export class DockerManager {
   }
 
   /**
+   * 获取容器资源使用统计
+   */
+  async getContainerStats(containerId: string): Promise<{
+    cpuPercent: number;
+    memoryUsage: number;
+    memoryLimit: number;
+    memoryPercent: number;
+    networkRxBytes: number;
+    networkTxBytes: number;
+    blockReadBytes: number;
+    blockWriteBytes: number;
+    pids: number;
+  } | null> {
+      try {
+      const container = this.docker.getContainer(containerId);
+
+      // dockerode stats({ stream: false }) returns a Promise<DockerStats>
+      // TypeScript types are incomplete, so we cast through unknown
+      const stats: any = await (container.stats({ stream: false }) as unknown as Promise<any>);
+
+      // CPU 计算
+      const cpuDelta = stats.cpu_stats.cpu_usage.total_usage - stats.precpu_stats.cpu_usage.total_usage;
+      const systemDelta = stats.cpu_stats.system_cpu_usage - stats.precpu_stats.system_cpu_usage;
+      const numCpus = stats.cpu_stats.online_cpus || 1;
+      const cpuPercent = systemDelta > 0 ? (cpuDelta / systemDelta) * numCpus * 100 : 0;
+
+      // 内存计算
+      const memoryUsage = stats.memory_stats.usage;
+      const memoryLimit = stats.memory_stats.limit;
+      const memoryPercent = memoryLimit > 0 ? (memoryUsage / memoryLimit) * 100 : 0;
+
+      // 网络 I/O
+      let networkRxBytes = 0;
+      let networkTxBytes = 0;
+      if (stats.networks) {
+        for (const net of Object.values(stats.networks) as Array<{ rx_bytes?: number; tx_bytes?: number }>) {
+          networkRxBytes += net.rx_bytes || 0;
+          networkTxBytes += net.tx_bytes || 0;
+        }
+      }
+
+      // 块 I/O
+      const blockReadBytes = stats.blkio_stats?.io_service_bytes_recursive
+        ?.filter((b: { op: string }) => b.op === 'Read')
+        ?.reduce((sum: number, b: { value: number }) => sum + b.value, 0) || 0;
+      const blockWriteBytes = stats.blkio_stats?.io_service_bytes_recursive
+        ?.filter((b: { op: string }) => b.op === 'Write')
+        ?.reduce((sum: number, b: { value: number }) => sum + b.value, 0) || 0;
+
+      return {
+        cpuPercent: Math.round(cpuPercent * 100) / 100,
+        memoryUsage,
+        memoryLimit,
+        memoryPercent: Math.round(memoryPercent * 100) / 100,
+        networkRxBytes,
+        networkTxBytes,
+        blockReadBytes,
+        blockWriteBytes,
+        pids: stats.pids_stats?.current || 0,
+      };
+    } catch (error) {
+      if ((error as any).statusCode === 404) {
+        return null;
+      }
+      console.error('Failed to get container stats:', error);
+      return null;
+    }
+  }
+
+  /**
    * 获取容器日志
    */
   async getContainerLogs(containerId: string, tail: number = 100): Promise<string> {

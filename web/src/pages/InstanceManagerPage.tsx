@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { Instance, InstanceStatus, DeploymentType } from '../types/instance';
+import type { Instance, InstanceStatus, DeploymentType, ResourceUsage } from '../types/instance';
 import { getMainApiClient } from '../services/apiClient';
 import { InstanceCard } from '../components/instance/InstanceCard';
 import { CreateInstanceDialog } from '../components/instance/CreateInstanceDialog';
@@ -102,6 +102,9 @@ export const InstanceManagerPage: React.FC = () => {
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Instance | null>(null);
 
+  // Resource stats state (keyed by instance id)
+  const [statsMap, setStatsMap] = useState<Record<string, ResourceUsage>>({});
+
   // Filter state
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
@@ -137,10 +140,33 @@ export const InstanceManagerPage: React.FC = () => {
     }
   }, [instances.length]);
 
+  // Fetch stats for all running instances
+  const fetchStats = useCallback(async () => {
+    const runningIds = instances.filter(i => i.status === 'running').map(i => i.id);
+    if (runningIds.length === 0) {
+      setStatsMap({});
+      return;
+    }
+    const api = getMainApiClient();
+    const results = await Promise.allSettled(
+      runningIds.map(id => api.getInstanceStats(id))
+    );
+    const newMap: Record<string, ResourceUsage> = {};
+    results.forEach((result, idx) => {
+      if (result.status === 'fulfilled') {
+        newMap[runningIds[idx]] = result.value;
+      }
+    });
+    setStatsMap(prev => {
+      // Only update if there are actual changes to avoid unnecessary re-renders
+      const changed = JSON.stringify(prev) !== JSON.stringify(newMap);
+      return changed ? newMap : prev;
+    });
+  }, [instances]);
+
   useEffect(() => {
     fetchInstances();
     // Auto-refresh every 10s only when there are instances
-    // No need to auto-refresh when the list is empty
     let timer: ReturnType<typeof setInterval> | null = null;
     if (instances.length > 0) {
       timer = setInterval(() => fetchInstances(false), 10000);
@@ -149,6 +175,13 @@ export const InstanceManagerPage: React.FC = () => {
       if (timer) clearInterval(timer);
     };
   }, [fetchInstances, instances.length]);
+
+  // Fetch stats for running instances every 5s
+  useEffect(() => {
+    fetchStats();
+    const timer = setInterval(fetchStats, 5000);
+    return () => clearInterval(timer);
+  }, [fetchStats]);
 
   const filteredInstances = instances.filter((inst) => {
     if (statusFilter !== 'all' && inst.status !== statusFilter) return false;
@@ -454,6 +487,7 @@ export const InstanceManagerPage: React.FC = () => {
                 instance={instance}
                 isDefault={instance.id === defaultInstanceId}
                 isOperating={operatingId === instance.id}
+                stats={statsMap[instance.id] || null}
                 onStart={handleStart}
                 onStop={handleStop}
                 onDelete={handleDelete}

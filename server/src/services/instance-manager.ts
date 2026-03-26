@@ -314,6 +314,36 @@ export class InstanceManager {
   }
 
   /**
+   * 获取实例容器资源统计
+   */
+  async getInstanceStats(id: string): Promise<{
+    cpuPercent: number;
+    memoryUsage: number;
+    memoryLimit: number;
+    memoryPercent: number;
+    pids: number;
+  } | null> {
+    const instance = await this.storage.getInstanceById(id);
+    if (!instance) {
+      throw new Error(`Instance with ID ${id} not found`);
+    }
+
+    if (instance.type === 'docker' && instance.metadata.containerId) {
+      const stats = await this.dockerManager.getContainerStats(instance.metadata.containerId);
+      if (!stats) return null;
+      return {
+        cpuPercent: stats.cpuPercent,
+        memoryUsage: stats.memoryUsage,
+        memoryLimit: stats.memoryLimit,
+        memoryPercent: stats.memoryPercent,
+        pids: stats.pids,
+      };
+    }
+
+    return null;
+  }
+
+  /**
    * 获取实例日志
    */
   async getInstanceLogs(id: string, tail: number = 100): Promise<string> {

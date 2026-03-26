@@ -37,3 +37,11 @@ export interface CreateInstanceRequest {
   cpu?: string;
   memory?: string;
 }
+
+export interface ResourceUsage {
+  cpuPercent: number;
+  memoryUsage: number;
+  memoryLimit: number;
+  memoryPercent: number;
+  pids: number;
+}

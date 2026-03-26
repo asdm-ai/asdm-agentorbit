@@ -6,7 +6,7 @@
 
 // ==================== Types ====================
 
-import type { Instance, CreateInstanceRequest } from '../types/instance';
+import type { Instance, CreateInstanceRequest, ResourceUsage } from '../types/instance';
 
 export interface SendMessageRequest {
   message: string;
@@ -496,6 +496,19 @@ export class ApiClient {
     });
     if (response.status === 404) return null;
     const result = await this.handleResponse<{ success: true; data: Instance }>(response);
+    return result.data;
+  }
+
+  /**
+   * 获取实例容器资源统计
+   */
+  async getInstanceStats(id: string): Promise<ResourceUsage> {
+    const url = `${this.baseUrl}/api/instances/${id}/stats`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const result = await this.handleResponse<{ success: true; data: ResourceUsage }>(response);
     return result.data;
   }
 }

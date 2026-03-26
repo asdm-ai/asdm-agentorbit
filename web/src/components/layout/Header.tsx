@@ -1,17 +1,16 @@
 import React from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { ChatIcon, BoxCubeIcon } from '../../icons';
 
-export interface HeaderProps {
-  currentView: 'chat' | 'instances';
-  onViewChange: (view: 'chat' | 'instances') => void;
-}
+export const Header: React.FC = () => {
+  const location = useLocation();
+  const isInstances = location.pathname.startsWith('/instances');
 
-export const Header: React.FC<HeaderProps> = ({ currentView, onViewChange }) => {
   return (
     <header className="sticky top-0 flex w-full bg-white border-b border-gray-200 z-99999 dark:border-gray-800 dark:bg-gray-900">
       <div className="flex items-center justify-between w-full px-4 py-3 lg:px-6">
         {/* Left side - Logo and Title */}
-        <div className="flex items-center gap-3">
+        <Link to="/" className="flex items-center gap-3 no-underline">
           <div className="flex size-8 items-center justify-center bg-brand-500">
             <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -25,32 +24,32 @@ export const Header: React.FC<HeaderProps> = ({ currentView, onViewChange }) => 
               智能对话平台
             </p>
           </div>
-        </div>
+        </Link>
 
         {/* Center - Navigation Tabs */}
         <div className="flex items-center p-1 bg-gray-100 dark:bg-gray-800">
-          <button
-            onClick={() => onViewChange('chat')}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-all ${
-              currentView === 'chat'
+          <Link
+            to="/"
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-all no-underline ${
+              !isInstances
                 ? 'bg-white dark:bg-gray-700 text-brand-600 dark:text-brand-400 shadow-sm'
                 : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
             }`}
           >
             <ChatIcon className="w-4 h-4" />
             <span className="hidden sm:inline">对话</span>
-          </button>
-          <button
-            onClick={() => onViewChange('instances')}
-            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-all ${
-              currentView === 'instances'
+          </Link>
+          <Link
+            to="/instances"
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-all no-underline ${
+              isInstances
                 ? 'bg-white dark:bg-gray-700 text-brand-600 dark:text-brand-400 shadow-sm'
                 : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
             }`}
           >
             <BoxCubeIcon className="w-4 h-4" />
             <span className="hidden sm:inline">实例</span>
-          </button>
+          </Link>
         </div>
 
         {/* Right side - placeholder for balance */}

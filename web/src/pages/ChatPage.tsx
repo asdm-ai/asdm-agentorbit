@@ -9,6 +9,17 @@ import { useInstance } from '../hooks/useInstance';
 import type { Attachment } from '../types/chat';
 import { ChatIcon } from '../icons';
 
+const heroTexts = [
+  { title: '智能对话助手', desc: '基于 AI 的智能对话系统，支持多模型切换与流式响应' },
+  { title: '你的 AI 灵感伙伴', desc: '随时开启对话，让创意与想法自由碰撞' },
+  { title: '跨维度对话引擎', desc: '连接多个 AI 大脑，在一个界面探索无限可能' },
+  { title: '思维加速器', desc: '与 AI 深度对话，突破思维的边界' },
+  { title: 'AI 随时待命', desc: '从灵感到方案，每一句话都是新的起点' },
+  { title: '对话即创造', desc: '用语言构建世界，让 AI 成为你最默契的搭档' },
+  { title: '万物皆可聊', desc: '代码、写作、分析、创意——你的全能 AI 对话窗口' },
+  { title: '下一个灵感就在这里', desc: '开始一段对话，发现意想不到的答案' },
+];
+
 export interface ChatPageProps {
   // TODO: 定义页面props
 }
@@ -136,10 +147,10 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
             {/* Left side - Title */}
             <div className="flex-1 min-w-0">
               <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
-                智能对话助手
+                {heroTexts[Math.floor(Math.random() * heroTexts.length)].title}
               </h1>
               <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
-                基于 AI 的智能对话系统，支持多模型切换与流式响应
+                {heroTexts[Math.floor(Math.random() * heroTexts.length)].desc}
               </p>
             </div>
 

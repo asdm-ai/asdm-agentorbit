@@ -1,7 +1,8 @@
-import React from 'react';
-import type { Instance } from '../../types/instance';
+import React, { useEffect, useRef, useState } from 'react';
+import type { Instance, ResourceUsage } from '../../types/instance';
 import { TrashBinIcon, LoaderIcon } from '../../icons';
 import { formatDate } from '../../utils/helpers';
+import { ResourceMonitor } from './ResourceMonitor';
 
 const BoxCubeIcon = ({ className }: { className?: string }) => (
   <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -33,24 +34,26 @@ export interface InstanceCardProps {
   instance: Instance;
   isDefault: boolean;
   isOperating: boolean;
+  stats?: ResourceUsage | null;
   onStart: (id: string) => void;
   onStop: (id: string) => void;
   onDelete: (id: string) => void;
   onSetDefault: (id: string) => void;
 }
 
-const statusConfig: Record<Instance['status'], { label: string; color: string; bgColor: string; dotColor: string }> = {
-  running: { label: '运行中', color: 'text-success-700 dark:text-success-400', bgColor: 'bg-success-50 dark:bg-success-500/10', dotColor: 'bg-success-500' },
-  stopped: { label: '已停止', color: 'text-gray-600 dark:text-gray-400', bgColor: 'bg-gray-100 dark:bg-gray-800', dotColor: 'bg-gray-400' },
-  creating: { label: '创建中', color: 'text-brand-600 dark:text-brand-400', bgColor: 'bg-brand-50 dark:bg-brand-500/10', dotColor: 'bg-brand-500' },
-  error: { label: '错误', color: 'text-error-700 dark:text-error-400', bgColor: 'bg-error-50 dark:bg-error-500/10', dotColor: 'bg-error-500' },
-  terminated: { label: '已终止', color: 'text-gray-500 dark:text-gray-500', bgColor: 'bg-gray-50 dark:bg-gray-800/50', dotColor: 'bg-gray-300' },
+const statusConfig: Record<Instance['status'], { label: string; color: string; bgColor: string; dotColor: string; borderColor: string }> = {
+  running: { label: '运行中', color: 'text-success-700 dark:text-success-400', bgColor: 'bg-success-50 dark:bg-success-500/10', dotColor: 'bg-success-500', borderColor: 'border-l-success-500' },
+  stopped: { label: '已停止', color: 'text-gray-600 dark:text-gray-400', bgColor: 'bg-gray-100 dark:bg-gray-800', dotColor: 'bg-gray-400', borderColor: 'border-l-gray-400' },
+  creating: { label: '创建中', color: 'text-brand-600 dark:text-brand-400', bgColor: 'bg-brand-50 dark:bg-brand-500/10', dotColor: 'bg-brand-500', borderColor: 'border-l-brand-500' },
+  error: { label: '错误', color: 'text-error-700 dark:text-error-400', bgColor: 'bg-error-50 dark:bg-error-500/10', dotColor: 'bg-error-500', borderColor: 'border-l-error-500' },
+  terminated: { label: '已终止', color: 'text-gray-500 dark:text-gray-500', bgColor: 'bg-gray-50 dark:bg-gray-800/50', dotColor: 'bg-gray-300', borderColor: 'border-l-gray-300' },
 };
 
 export const InstanceCard: React.FC<InstanceCardProps> = ({
   instance,
   isDefault,
   isOperating,
+  stats,
   onStart,
   onStop,
   onDelete,
@@ -61,8 +64,27 @@ export const InstanceCard: React.FC<InstanceCardProps> = ({
   const canStop = instance.status === 'running';
   const canDelete = instance.status !== 'creating';
 
+  // Status change animation: detect status transitions via instance.updatedAt
+  const prevStatusRef = useRef(instance.status);
+  const [statusChanged, setStatusChanged] = useState(false);
+  const statusChangeTimerRef = useRef<ReturnType<typeof setTimeout>>();
+
+  useEffect(() => {
+    if (prevStatusRef.current !== instance.status) {
+      setStatusChanged(true);
+      prevStatusRef.current = instance.status;
+      if (statusChangeTimerRef.current) clearTimeout(statusChangeTimerRef.current);
+      statusChangeTimerRef.current = setTimeout(() => setStatusChanged(false), 2000);
+    }
+    return () => {
+      if (statusChangeTimerRef.current) clearTimeout(statusChangeTimerRef.current);
+    };
+  }, [instance.status]);
+
   return (
-    <div className="relative flex flex-col border border-gray-200 bg-white p-5 shadow-theme-xs transition-all hover:shadow-theme-sm dark:border-gray-700 dark:bg-gray-800">
+    <div
+      className={`relative flex flex-col border-l-4 border border-gray-200 bg-white p-5 shadow-theme-xs transition-all duration-300 hover:shadow-theme-sm dark:border-gray-700 dark:bg-gray-800 ${status.borderColor} ${statusChanged ? 'ring-2 ring-brand-300 dark:ring-brand-600' : ''}`}
+    >
       {/* Default badge */}
       {isDefault && (
         <div className="absolute top-3 right-3">
@@ -77,8 +99,16 @@ export const InstanceCard: React.FC<InstanceCardProps> = ({
 
       {/* Header */}
       <div className="flex items-start gap-3 mb-4">
-        <div className="flex size-10 items-center justify-center bg-brand-50 dark:bg-brand-500/10 shrink-0">
-          <BoxCubeIcon className="w-5 h-5 text-brand-500" />
+        <div className={`flex size-10 items-center justify-center shrink-0 transition-colors duration-300 ${status.bgColor}`}>
+          {instance.status === 'creating' ? (
+            <LoaderIcon className="w-5 h-5 animate-spin text-brand-500" />
+          ) : instance.status === 'error' ? (
+            <svg className="w-5 h-5 text-error-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4.5c-.77-.833-2.694-.833-3.464 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" />
+            </svg>
+          ) : (
+            <BoxCubeIcon className={`w-5 h-5 ${instance.status === 'running' ? 'text-brand-500' : 'text-gray-400'}`} />
+          )}
         </div>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-gray-900 dark:text-white truncate" title={instance.name}>
@@ -92,11 +122,11 @@ export const InstanceCard: React.FC<InstanceCardProps> = ({
 
       {/* Status */}
       <div className="flex items-center gap-3 mb-4">
-        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium ${status.color} ${status.bgColor}`}>
+        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium transition-colors duration-300 ${status.color} ${status.bgColor}`}>
           {instance.status === 'creating' && (
             <LoaderIcon className="w-3 h-3 animate-spin" />
           )}
-          <span className={`h-1.5 w-1.5 ${status.dotColor}`} />
+          <span className={`h-1.5 w-1.5 transition-colors duration-300 ${status.dotColor}`} />
           {status.label}
         </span>
         <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-700/50">
@@ -104,6 +134,13 @@ export const InstanceCard: React.FC<InstanceCardProps> = ({
           {instance.type}
         </span>
       </div>
+
+      {/* Resource Monitor (running instances only) */}
+      {instance.status === 'running' && stats && (
+        <div className="mb-4 p-3 bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-700">
+          <ResourceMonitor stats={stats} />
+        </div>
+      )}
 
       {/* Info grid */}
       <div className="grid grid-cols-2 gap-3 mb-4 text-xs">
