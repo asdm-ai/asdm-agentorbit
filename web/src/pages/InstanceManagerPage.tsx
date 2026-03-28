@@ -113,18 +113,21 @@ export const InstanceManagerPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
 
+  const initialFetchAttempts = useRef(0);
+
   const fetchInstances = useCallback(async (isManual = false) => {
     if (isManual) {
       setManualRefreshing(true);
     } else {
-      // Auto-refresh: only show loading on initial load
-      if (instances.length === 0) {
+      // Auto-refresh: only show loading on initial load (within 3 attempts)
+      if (instances.length === 0 && initialFetchAttempts.current < 3) {
         setLoading(true);
       } else {
         setAutoRefreshing(true);
       }
     }
     setError(null);
+    initialFetchAttempts.current++;
     try {
       const api = getMainApiClient();
       const [instanceList, defaultInstance] = await Promise.all([
@@ -136,7 +139,12 @@ export const InstanceManagerPage: React.FC = () => {
         setDefaultInstanceId(defaultInstance.id);
       }
     } catch (err: any) {
-      setError(err.message || '获取实例列表失败');
+      // After 3 failed attempts, clear error silently (user sees empty state)
+      if (initialFetchAttempts.current >= 3) {
+        setError(null);
+      } else {
+        setError(err.message || '获取实例列表失败');
+      }
     } finally {
       setLoading(false);
       setManualRefreshing(false);
@@ -169,6 +177,10 @@ export const InstanceManagerPage: React.FC = () => {
   }, [instances]);
 
   useEffect(() => {
+    // Only auto-fetch while we haven't exceeded initial attempts or already have instances
+    if (initialFetchAttempts.current >= 3 && instances.length === 0) {
+      return;
+    }
     fetchInstances();
     // Auto-refresh every 10s only when there are instances
     let timer: ReturnType<typeof setInterval> | null = null;

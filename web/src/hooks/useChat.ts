@@ -8,6 +8,18 @@ import type { SendMessageOptions, ToolCall, Attachment } from '../types/chat';
 const BASE_URL = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 /**
+ * Get the active WSClient from ChatService (for auto session creation).
+ */
+function getActiveWsClient() {
+  try {
+    const chatService = getChatService();
+    return (chatService as any).wsClient || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Chat Hook - 处理消息发送和流式响应
  */
 export const useChat = () => {
@@ -30,49 +42,20 @@ export const useChat = () => {
   // 初始化 Chat Service
   useEffect(() => {
     const chatService = getChatService();
-    const isDev = import.meta.env.DEV;
-
-    console.log('[useChat] Initializing - connectionMode:', connectionMode, 'apiBaseUrl:', apiBaseUrl, 'isDev:', isDev, 'BASE_URL:', BASE_URL);
 
     // 检查是否连接到实例 Gateway（通过 /_instance/ 路径）
     // 如果是，跳过 useChat 的 WebSocket 初始化，由 useInstance 负责连接
-    const isInstanceGateway = apiBaseUrl && (
-      apiBaseUrl.includes('/_instance/') ||
-      apiBaseUrl.match(/:\d+\/_instance\/\d+/) !== null
-    );
+    const isInstanceGateway = apiBaseUrl && apiBaseUrl.includes('/_instance/');
 
-    // 检查现有的 WebSocket 是否是实例连接
-    const currentWsUrl = (chatService as any).wsBaseUrl;
-    const isInstanceWSConnected = currentWsUrl && (
-      currentWsUrl.includes('/_instance/') ||
-      currentWsUrl.match(/:\d+\/_instance\/\d+/) !== null
-    );
-
-    if (isInstanceGateway || isInstanceWSConnected) {
-      console.log('[useChat] Instance Gateway detected (URL contains /_instance/), skipping Channel WebSocket connection. apiBaseUrl:', apiBaseUrl, 'currentWsUrl:', currentWsUrl);
-      // 如果是实例连接，不要断开！由 useInstance 负责管理
-      if (isInstanceGateway) {
-        return () => {
-          // 即使组件卸载，也不断开实例 WebSocket
-          // 如果当前是实例 WebSocket，不做任何清理
-          console.log('[useChat] Skipping cleanup - instance WebSocket should not be disconnected by useChat');
-        };
-      }
-      // 如果当前有实例连接但 apiBaseUrl 还没更新，也保持连接
-      if (isInstanceWSConnected) {
-        return () => {
-          console.log('[useChat] Skipping cleanup - existing instance WebSocket should not be disconnected');
-        };
-      }
+    if (isInstanceGateway) {
+      return;
     }
-    
-    console.log('[useChat] Not instance gateway, continuing with Channel WebSocket connection');
 
     // 如果是 WebSocket 模式,更新配置并连接
     if (connectionMode === 'ws') {
       let wsUrl: string;
       
-      if (isDev) {
+      if (import.meta.env.DEV) {
         // 开发环境：通过 Vite 代理连接，使用当前页面的 host
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         wsUrl = `${protocol}//${window.location.host}/ws`;
@@ -87,14 +70,13 @@ export const useChat = () => {
         }
       }
       
-      console.log('[useChat] Connecting to WebSocket:', wsUrl);
+      console.log('[useChat] Connecting to Channel WebSocket:', wsUrl);
       chatService.switchMode('ws', wsUrl);
     } else {
       chatService.switchMode('http');
     }
 
     return () => {
-      // 清理时断开 WebSocket 连接
       chatService.disconnectWS();
     };
   }, [connectionMode, apiBaseUrl]);
@@ -117,6 +99,23 @@ export const useChat = () => {
         const chatService = getChatService();
         chatService.updateBaseUrl(apiBaseUrl);
         chatService.updateToken(gatewayToken);
+
+        // Auto-create session if none exists
+        let sessionId = useChatStore.getState().currentSessionId;
+        if (!sessionId) {
+          const wsClient = getActiveWsClient();
+          if (wsClient) {
+            // Gateway mode: create a session via Gateway RPC
+            const newKey = await useChatStore.getState().createGatewaySession(wsClient);
+            if (newKey) {
+              sessionId = newKey;
+            }
+          } else {
+            // Fallback: create a local session
+            useChatStore.getState().createSession();
+            sessionId = useChatStore.getState().currentSessionId;
+          }
+        }
 
         // 创建用户消息
         const userMessage = {
@@ -146,7 +145,7 @@ export const useChat = () => {
         // 准备请求参数
         const request = {
           message: content,
-          sessionId: currentSession?.id,
+          sessionId: sessionId || undefined,
           model: defaultModel || undefined,
           temperature: temperature || undefined,
           attachments,

@@ -143,7 +143,12 @@ function connectToGateway(port: number, instanceId: string, clientWs: WebSocket)
           if (channelMessage) {
             const messageStr = JSON.stringify(channelMessage);
             clientWs.send(messageStr);
-            log.debug(`[${instanceId}] Gateway -> Client: ${channelMessage.type} (${messageStr.length} bytes)`);
+            const resLabel = channelMessage.jsonrpc === '2.0'
+              ? `JSON-RPC res (id=${channelMessage.id}, ok=${!channelMessage.error})`
+              : channelMessage.event
+                ? `event:${channelMessage.event}`
+                : channelMessage.type;
+            log.debug(`[${instanceId}] Gateway -> Client: ${resLabel} (${messageStr.length} bytes)`);
             if (channelMessage.type === 'gateway_tool_event') {
               log.info(`[${instanceId}] Tool event forwarded to client: ${channelMessage.gatewayToolEvent?.type} - ${channelMessage.gatewayToolEvent?.toolName}`);
             }
@@ -347,22 +352,25 @@ function convertGatewayToChannel(gatewayMsg: any): any | null {
       }
         
       default:
+        // sessions.* events: pass through to WSClient as { event, ...payload }
+        // Gateway format: { type: 'event', event: 'sessions.changed', payload: { sessionKey, reason, ... } }
+        // WSClient expects: { event: 'sessions.changed', sessionKey, reason, ... }
+        if (gatewayMsg.event.startsWith('sessions.')) {
+          log.debug(`[Gateway] Forwarding sessions event: ${gatewayMsg.event}`);
+          return {
+            event: gatewayMsg.event,
+            ts: gatewayMsg.ts,
+            ...(gatewayMsg.payload || {}),
+          };
+        }
         // 其他事件类型（health, tick 等）不转发
         return null;
     }
   }
   
-  // Gateway 响应消息（chat.send 的响应）
+  // Gateway 响应消息 - 直接透传给前端（前端已使用 Gateway 帧协议）
   if (gatewayMsg.type === 'res') {
-    // chat.send 响应只表示请求已接收，不表示对话完成
-    if (gatewayMsg.ok) {
-      // 返回 null，因为实际回复会通过 event 消息发送
-      return null;
-    }
-    return {
-      type: 'error',
-      error: gatewayMsg.error?.message || 'Request failed'
-    };
+    return gatewayMsg;
   }
   
   return null;
@@ -370,9 +378,29 @@ function convertGatewayToChannel(gatewayMsg: any): any | null {
 
 /**
  * 转换 Channel 消息格式为 Gateway 消息格式
+ * 
+ * 前端现在直接使用 Gateway 帧协议 ({ type: "req", ... })，
+ * 所以大多数消息可以直接透传。此函数仅处理遗留的 JSON-RPC 和 Channel 格式。
  */
 function convertChannelToGateway(channelMsg: any, instanceId: string): any | null {
-  // Channel 聊天消息
+  // Gateway 原生 req 格式 - 直接透传
+  if (channelMsg.type === 'req' && channelMsg.method) {
+    log.debug(`[${instanceId}] Passing through Gateway req: ${channelMsg.method}`);
+    return channelMsg;
+  }
+
+  // JSON-RPC 2.0 request → convert to Gateway req format (backward compat)
+  if (channelMsg.jsonrpc === '2.0' && channelMsg.method) {
+    log.debug(`[${instanceId}] Converting JSON-RPC 2.0 request: ${channelMsg.method}`);
+    return {
+      type: 'req',
+      id: channelMsg.id,
+      method: channelMsg.method,
+      params: channelMsg.params || {},
+    };
+  }
+
+  // Channel 聊天消息 (legacy)
   if (channelMsg.type === 'chat' && channelMsg.data) {
     log.info(`[${instanceId}] Converting chat message: ${channelMsg.data.message?.substring(0, 50)}`);
     return {
@@ -425,7 +453,8 @@ async function setupProxy(clientWs: WebSocket, port: number, instanceId: string)
       if (containerWs.readyState === WebSocket.OPEN) {
         try {
           const channelMsg = JSON.parse(data.toString());
-          log.debug(`[${instanceId}] Received client message: ${channelMsg.type}`);
+          const msgType = channelMsg.jsonrpc === '2.0' ? `JSON-RPC ${channelMsg.method}` : channelMsg.type === 'req' ? `Gateway req ${channelMsg.method}` : channelMsg.type;
+          log.debug(`[${instanceId}] Received client message: ${msgType}`);
           const gatewayMsg = convertChannelToGateway(channelMsg, instanceId);
           
           if (gatewayMsg) {

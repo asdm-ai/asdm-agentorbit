@@ -239,10 +239,15 @@ export class DockerManager {
       // 准备环境变量
       // 包含模板所需的配置变量，OpenClaw 会在加载 openclaw.json 时自动替换 ${VAR}
       const templateEnvVars = this.getTemplateEnvVars();
+      // 根据 memory 限制计算 Node.js 堆上限（使用内存的 70%）
+      const memoryBytes = this.parseMemory(config.memory || '4Gi');
+      const heapLimitMB = Math.floor((memoryBytes * 0.7) / (1024 * 1024));
+
       const envVars: string[] = [
         `OPENCLAW_API_KEY=${config.token}`,
         // 指定配置文件路径（容器以 node 用户运行，home 为 /home/node）
         `OPENCLAW_CONFIG_PATH=/home/node/.openclaw/openclaw.json`,
+        `NODE_OPTIONS=--max-old-space-size=${heapLimitMB}`,
         ...templateEnvVars,
         ...(config.envVars ? Object.entries(config.envVars).map(([k, v]) => `${k}=${v}`) : [])
       ];

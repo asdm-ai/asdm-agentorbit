@@ -111,11 +111,11 @@ export default defineConfig({
         ws: true,
         changeOrigin: true,
       },
-      // 实例代理：用于开发环境访问 Docker 容器的 Gateway
+      // 实例代理：用于开发环境访问 Docker 容器的 Gateway（含 WebSocket）
       '/_instance': {
         target: 'http://localhost:3001',
         changeOrigin: true,
-        // 不需要 rewrite，路径保持不变
+        ws: true,
       },
     },
   },

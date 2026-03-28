@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useInstanceStore } from '../stores/instanceStore';
 import { useSettingsStore } from '../stores/settingsStore';
-import { getChatService } from '../services/chatService';
 import { useChatStore } from '../stores/chatStore';
+import { getChatService } from '../services/chatService';
 import type { Instance } from '../types/instance';
 
 // Get base URL for subpath deployment support
@@ -27,7 +27,7 @@ export interface UseInstanceReturn {
   // 状态
   isLoading: boolean;
   isSwitching: boolean;
-  isConnecting: boolean; // 是否正在连接
+  isConnecting: boolean;
   error: string | null;
 
   // 方法
@@ -42,7 +42,7 @@ export interface UseInstanceReturn {
 
 /**
  * useInstance Hook - 管理实例状态和切换逻辑
- * 
+ *
  * 功能：
  * 1. 获取和管理实例列表
  * 2. 切换当前实例
@@ -51,7 +51,7 @@ export interface UseInstanceReturn {
  */
 export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn => {
   const { onSwitch, autoConnect = true } = options;
-  
+
   // 从 store 获取状态和方法
   const {
     currentInstance,
@@ -64,25 +64,39 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
     switchInstance: storeSwitchInstance,
     refreshInstanceStatus,
   } = useInstanceStore();
-  
+
   const { connectionMode, setApiBaseUrl, setGatewayToken } = useSettingsStore();
-  const { createSession, clearMessages } = useChatStore();
-  
+  const { clearForInstanceSwitch, fetchGatewaySessions, subscribeGatewaySessions } = useChatStore();
+
   // 连接状态
   const [isConnected, setIsConnected] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
-  
+
   // 用于防止重复连接的标记
   const connectingInstanceIdRef = useRef<string | null>(null);
-  
+
+  // Track the last instance ID we connected to, to detect switches
+  const lastConnectedInstanceIdRef = useRef<string | null>(null);
+
   // 过滤运行中的实例
   const runningInstances = instances.filter((i) => i.status === 'running');
-  
+
   /**
-   * 等待 Gateway 健康检查通过
+   * 等待 Gateway 健康检查通过（指数退避 + 网络感知）
    */
-  const waitForGatewayHealthy = async (gatewayUrl: string, maxRetries = 10, interval = 2000): Promise<boolean> => {
+  const waitForGatewayHealthy = useCallback(async (gatewayUrl: string): Promise<boolean> => {
+    const baseDelay = 1000;
+    const maxDelay = 16000;
+    const maxRetries = 8;
+
     for (let i = 0; i < maxRetries; i++) {
+      // Skip if offline
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        console.log('[useInstance] Network offline, skipping health check');
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        continue;
+      }
+
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 5000);
@@ -99,19 +113,26 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
           console.log('[useInstance] Gateway is healthy');
           return true;
         }
-        console.log(`[useInstance] Gateway health check returned ${response.status}, retrying...`);
-      } catch (error) {
-        // 忽略错误，继续重试
+      } catch {
+        // Continue retrying
       }
-      console.log(`[useInstance] Waiting for Gateway to be healthy... (${i + 1}/${maxRetries})`);
-      await new Promise(resolve => setTimeout(resolve, interval));
+
+      // Exponential backoff with jitter
+      const delay = Math.min(baseDelay * Math.pow(2, i), maxDelay);
+      const jitter = delay * (0.8 + Math.random() * 0.4);
+
+      if (i < maxRetries - 1) {
+        console.log(`[useInstance] Waiting for Gateway... (${i + 1}/${maxRetries}, retry in ${Math.round(jitter / 1000)}s)`);
+        await new Promise(resolve => setTimeout(resolve, jitter));
+      }
     }
-    console.warn('[useInstance] Gateway health check failed after retries, will proceed anyway');
-    return false; // 返回 false 但不阻止后续 WebSocket 连接
-  };
+
+    console.warn('[useInstance] Gateway health check failed after retries, proceeding anyway');
+    return false;
+  }, []);
 
   /**
-   * 连接到指定实例的 Gateway
+   * Connect to a specific instance's Gateway and set up session integration.
    */
   const connectToInstance = useCallback(async (instance: Instance): Promise<boolean> => {
     if (!instance || instance.status !== 'running') {
@@ -119,67 +140,59 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
       return false;
     }
 
-    // 防止重复连接同一个实例
-    if (connectingInstanceIdRef.current === instance.id && isConnecting) {
-      console.log('[useInstance] Already connecting to instance:', instance.id);
+    // Verify instance exists in current store to avoid connecting to stale data
+    const storeInstance = useInstanceStore.getState().instances.find(i => i.id === instance.id);
+    if (!storeInstance) {
+      console.warn('[useInstance] Instance not found in store, skipping connection:', instance.id);
+      return false;
+    }
+    // Use the freshest instance data from store (port may have changed after recreation)
+    const targetInstance = storeInstance;
+
+    // Prevent duplicate connection to the same instance
+    if (connectingInstanceIdRef.current === targetInstance.id && isConnecting) {
+      console.log('[useInstance] Already connecting to instance:', targetInstance.id);
       return false;
     }
 
     try {
-      // 标记正在连接的实例
-      connectingInstanceIdRef.current = instance.id;
-      
+      connectingInstanceIdRef.current = targetInstance.id;
+
       const chatService = getChatService();
       const isDev = import.meta.env.DEV;
-      
-      // 构建 Gateway URL
-      // 开发环境: 通过 Vite 代理访问
-      // 生产环境: 直接访问实例端口
+
       let gatewayUrl: string;
       let wsUrl: string;
-      
+
       if (isDev) {
-        // 开发环境：通过 Vite 代理，使用 /_instance/{port} 路径
-        gatewayUrl = `http://localhost:3001/_instance/${instance.port}`;
-        wsUrl = `ws://localhost:3001/_instance/${instance.port}/ws`;
+        gatewayUrl = `http://localhost:3001/_instance/${targetInstance.port}`;
+        wsUrl = `ws://localhost:3001/_instance/${targetInstance.port}/ws`;
       } else {
-        // 生产环境：通过当前 host 访问实例
         const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:';
         const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const host = window.location.host;
-        
-        // 使用子路径模式：/{baseUrl}/_instance/{port}
-        gatewayUrl = `${protocol}//${host}${BASE_URL}/_instance/${instance.port}`;
-        wsUrl = `${wsProtocol}//${host}${BASE_URL}/_instance/${instance.port}/ws`;
+        gatewayUrl = `${protocol}//${host}${BASE_URL}/_instance/${targetInstance.port}`;
+        wsUrl = `${wsProtocol}//${host}${BASE_URL}/_instance/${targetInstance.port}/ws`;
       }
-      
+
       console.log('[useInstance] Connecting to instance:', {
-        instanceId: instance.id,
-        instanceName: instance.name,
-        gatewayUrl,
-        wsUrl,
-        connectionMode,
+        instanceId: targetInstance.id,
+        instanceName: targetInstance.name,
       });
-      
-      // 先等待 Gateway 健康检查通过（如果失败，会继续尝试 WebSocket 连接）
+
       setIsConnecting(true);
-      await waitForGatewayHealthy(gatewayUrl, 10, 2000);
+      await waitForGatewayHealthy(gatewayUrl);
 
-      // 更新设置 store 中的配置
+      // Update settings and chat service
       setApiBaseUrl(gatewayUrl);
-      setGatewayToken(instance.token);
-
-      // 更新 chat service
+      setGatewayToken(targetInstance.token);
       chatService.updateBaseUrl(gatewayUrl);
-      chatService.updateToken(instance.token);
+      chatService.updateToken(targetInstance.token);
 
-      // 如果是 WebSocket 模式，连接到实例的 WebSocket
-      // 注意：即使 HTTP 健康检查失败，WebSocket 连接可能仍然成功
+      // Switch to WebSocket mode and connect
       if (connectionMode === 'ws') {
-        console.log('[useInstance] Switching to instance WebSocket:', wsUrl);
         chatService.switchMode('ws', wsUrl);
 
-        // 等待 WebSocket 连接建立，最多等待 5 秒
         try {
           const wsClient = (chatService as any).wsClient;
           if (wsClient && wsClient.waitForOpen) {
@@ -188,14 +201,33 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
           }
         } catch (error) {
           console.warn('[useInstance] WebSocket connection timeout, but proceeding:', error);
-          // WebSocket 连接超时，但仍然认为连接成功（后续会通过状态指示器显示）
+        }
+
+        // After WS is connected, set up Gateway session integration
+        const wsClient = (chatService as any).wsClient;
+        if (wsClient) {
+          // Subscribe to session changes
+          subscribeGatewaySessions(wsClient);
+
+          // Fetch sessions (non-blocking)
+          fetchGatewaySessions(wsClient).catch((err) => {
+            console.error('[useInstance] Failed to fetch gateway sessions:', err);
+          });
+
+          // Set up reconnect handler to restore session subscription
+          wsClient.onReconnect(() => {
+            console.log('[useInstance] Reconnected, restoring session subscription');
+            subscribeGatewaySessions(wsClient);
+            fetchGatewaySessions(wsClient).catch((err) => {
+              console.error('[useInstance] Failed to fetch sessions after reconnect:', err);
+            });
+          });
         }
       }
 
-      // WebSocket 连接已发起，后续状态由 chatService 跟踪
-      // 如果连接成功，chatService.getWSConnectionState() 会返回 'CONNECTED'
       setIsConnected(true);
       setIsConnecting(false);
+      lastConnectedInstanceIdRef.current = instance.id;
       connectingInstanceIdRef.current = null;
       return true;
     } catch (error) {
@@ -205,8 +237,8 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
       connectingInstanceIdRef.current = null;
       return false;
     }
-  }, [connectionMode, setApiBaseUrl, setGatewayToken]);
-  
+  }, [connectionMode, setApiBaseUrl, setGatewayToken, waitForGatewayHealthy, subscribeGatewaySessions, fetchGatewaySessions]);
+
   /**
    * 重新连接到当前实例
    */
@@ -216,10 +248,10 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
       console.warn('[useInstance] No instance to reconnect to');
       return false;
     }
-    
+
     return connectToInstance(targetInstance);
   }, [currentInstance, connectToInstance]);
-  
+
   /**
    * 切换实例
    */
@@ -229,85 +261,93 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
       console.error('[useInstance] Instance not found:', instanceId);
       return false;
     }
-    
+
+    // Same instance, no switch needed
+    if (currentInstanceId === instanceId) {
+      return true;
+    }
+
     console.log('[useInstance] Switching to instance:', instance.name);
-    
-    // 调用 store 的切换方法
+
+    // Clear chat state for instance switch
+    clearForInstanceSwitch();
+
+    // Update instance store (no longer touches chatStore)
     const success = await storeSwitchInstance(instanceId);
-    
+
     if (success) {
-      // 如果自动连接，连接到新实例
-      if (autoConnect) {
+      // Connect to the new instance
+      if (autoConnect && instance.status === 'running') {
         const connected = await connectToInstance(instance);
         if (!connected) {
           console.warn('[useInstance] Failed to auto-connect to instance');
         }
       }
-      
-      // 切换实例后，创建新会话（清空当前会话）
-      clearMessages();
-      createSession();
-      
-      // 调用回调
+
       onSwitch?.(instance);
     }
-    
+
     return success;
-  }, [instances, storeSwitchInstance, autoConnect, connectToInstance, clearMessages, createSession, onSwitch]);
-  
+  }, [instances, currentInstanceId, autoConnect, storeSwitchInstance, connectToInstance, clearForInstanceSwitch, onSwitch]);
+
   /**
    * 刷新实例列表
    */
   const refreshInstances = useCallback(async (): Promise<void> => {
     await fetchInstances();
   }, [fetchInstances]);
-  
+
   /**
    * 刷新当前实例状态
    */
   const refreshCurrentInstance = useCallback(async (): Promise<void> => {
-    if (currentInstanceId) {
-      await refreshInstanceStatus(currentInstanceId);
+    const id = useInstanceStore.getState().currentInstanceId;
+    if (id) {
+      await refreshInstanceStatus(id);
     }
-  }, [currentInstanceId, refreshInstanceStatus]);
-  
+  }, [refreshInstanceStatus]);
+
   /**
    * 初始化：获取实例列表并连接到默认实例
-   * 只有当实例列表不为空时才建立连接
    */
   useEffect(() => {
     const initialize = async () => {
       await fetchInstances();
-      
-      // 获取当前 store 中的实例（fetchInstances 可能会设置默认实例）
+
       const { currentInstance: storeCurrentInstance, instances } = useInstanceStore.getState();
-      
-      // 只有当实例列表不为空且有当前实例时才连接
+
       if (instances.length > 0 && storeCurrentInstance && autoConnect) {
         await connectToInstance(storeCurrentInstance);
       }
     };
-    
+
     initialize();
-    
-    // 每 30 秒刷新一次实例状态
+
+    // Refresh instance status every 30 seconds, but only when there is an instance to refresh
     const interval = setInterval(() => {
-      refreshCurrentInstance();
+      const { currentInstanceId: id } = useInstanceStore.getState();
+      if (id) {
+        refreshInstanceStatus(id);
+      }
     }, 30000);
-    
+
     return () => clearInterval(interval);
-  }, []); // 只在组件挂载时执行
-  
+  }, []); // Only on mount
+
   /**
-   * 当当前实例变化时，更新连接
-   * 只有当实例列表不为空时才尝试连接
+   * When current instance changes (from InstanceSwitcher), reconnect
    */
   useEffect(() => {
-    if (currentInstance && autoConnect && !isConnected && instances.length > 0) {
-      connectToInstance(currentInstance);
+    if (currentInstance && autoConnect && !isConnecting && instances.length > 0) {
+      // Only reconnect if this is a different instance than the one we're already connected to
+      if (currentInstance.id !== lastConnectedInstanceIdRef.current) {
+        // Clear previous instance's chat state before connecting to new one
+        clearForInstanceSwitch();
+        connectToInstance(currentInstance);
+      }
     }
-  }, [currentInstance, autoConnect, connectToInstance, instances.length, isConnected]);
-  
+  }, [currentInstance, autoConnect, connectToInstance, instances.length, isConnecting, clearForInstanceSwitch]);
+
   return {
     // 当前实例
     currentInstance,

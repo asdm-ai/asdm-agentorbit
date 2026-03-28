@@ -322,7 +322,8 @@ export class OpenClawWs extends EventEmitter {
       this.connectNonce = null;
       this.emit('disconnected', code, reason.toString());
 
-      if (!this.isClosing) {
+      // Don't retry on auth failure (1008) or policy violation (1003) — permanent config errors
+      if (!this.isClosing && code !== 1008 && code !== 1003) {
         this.scheduleReconnect();
       }
     });

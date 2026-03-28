@@ -71,11 +71,14 @@ export const InstanceSwitcher: React.FC<InstanceSwitcherProps> = ({ onSwitch }) 
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // 初始化时获取实例列表
+  // Periodically refresh instance list, only when there are instances
+  // (initial fetch is handled by useInstance hook)
   useEffect(() => {
-    fetchInstances();
-    // 每 10 秒自动刷新
-    const interval = setInterval(fetchInstances, 10000);
+    const interval = setInterval(() => {
+      if (useInstanceStore.getState().instances.length > 0) {
+        fetchInstances();
+      }
+    }, 10000);
     return () => clearInterval(interval);
   }, [fetchInstances]);
 

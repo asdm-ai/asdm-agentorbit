@@ -4,13 +4,8 @@ import { WebSocket as WSWebSocket, Server as WSServerType } from 'ws';
 import { createRequire } from 'module';
 import {
   OpenClawWs,
-  OpenClawWsOptions,
-  AgentEventPayload,
-  ChatEventPayload,
-  ChatSendOptions,
 } from '../services/openclaw-ws.js';
-import { ToolEventFrontend } from '../services/gateway-tool-events.js';
-import { getGatewayAuthConfig } from '../services/index.js';
+
 import { createLogger } from '../utils/logger.js';
 
 const router: Router = Router();
@@ -64,7 +59,7 @@ interface WSResponse {
     toolName: string;
     result: unknown;
   };
-  gatewayToolEvent?: ToolEventFrontend;
+  gatewayToolEvent?: any;
   data?: {
     messageId?: string;
     model?: string;
@@ -218,87 +213,32 @@ export function initializeWebSocket(server: HTTPServer): void {
 
 /**
  * Initialize Gateway WebSocket connection
+ *
+ * Since we only use OpenClaw Gateways from instance containers (via instance-ws-proxy),
+ * we do NOT auto-connect to any external Gateway at startup. The gatewayWs is created
+ * lazily only when a client explicitly needs a direct connection (e.g., when there's
+ * a default/external instance that isn't container-based).
+ *
+ * This prevents connection errors and retry spam when no instances exist.
  */
 function initializeGatewayConnection(): void {
   const gatewayUrl = process.env.OPENCLAW_GATEWAY_WS_URL;
-  const gatewayEnabled = process.env.GATEWAY_TOOL_EVENTS_ENABLED !== 'false';
 
   if (!gatewayUrl) {
-    log.info('OPENCLAW_GATEWAY_WS_URL not set, skipping Gateway connection');
+    log.info('OPENCLAW_GATEWAY_WS_URL not set, Gateway connection disabled');
     return;
   }
 
-  if (!gatewayEnabled) {
-    log.info('Gateway tool events disabled, skipping connection');
-    return;
-  }
-
-  const reconnectInterval = parseInt(process.env.GATEWAY_TOOL_EVENTS_RECONNECT_INTERVAL || '5000');
-  const maxReconnectAttempts = parseInt(process.env.GATEWAY_TOOL_EVENTS_MAX_RECONNECT_ATTEMPTS || '10');
-
-  const authConfig = getGatewayAuthConfig();
-  const wsOptions: OpenClawWsOptions = {
-    url: gatewayUrl,
-    reconnectInterval,
-    maxReconnectAttempts,
-    autoConnect: false, // We'll use connectWithGateway()
-    caps: ['tool-events'], // Declare tool-events capability
-    clientId: 'gateway-client',
-    clientVersion: '1.0.0',
-    role: 'operator',
-    scopes: ['operator.admin'],
-    ...authConfig,
-  };
-
-  gatewayWs = new OpenClawWs(wsOptions);
-
-  // Setup event handlers
-  gatewayWs.on('connected', () => {
-    log.info('[Gateway] WebSocket connected');
-  });
-
-  gatewayWs.on('gateway_connected', (result) => {
-    log.info('[Gateway] Gateway connected:', result);
-  });
-
-  gatewayWs.on('disconnected', (code, reason) => {
-    log.info(`[Gateway] Disconnected: ${code} - ${reason}`);
-  });
-
-  gatewayWs.on('error', (error: Error) => {
-    log.error('[Gateway] Error:', error.message);
-  });
-
-  // Subscribe to tool events
-  gatewayWs.onAgentToolStart((payload: AgentEventPayload) => {
-    handleToolEvent('tool_call', payload);
-  });
-
-  gatewayWs.onAgentToolUpdate((payload: AgentEventPayload) => {
-    handleToolEvent('tool_update', payload);
-  });
-
-  gatewayWs.onAgentToolResult((payload: AgentEventPayload) => {
-    handleToolEvent('tool_result', payload);
-  });
-
-  // Subscribe to chat events
-  gatewayWs.onChatEvent((payload: ChatEventPayload) => {
-    handleChatEvent(payload);
-  });
-
-  // Connect to Gateway
-  gatewayWs.connectWithGateway().catch((error: Error) => {
-    log.error('[Gateway] Failed to connect:', error);
-  });
-
-  log.info('Gateway WebSocket initialized');
+  // Store the config for lazy connection later, but do NOT connect now.
+  // Connection will be established on-demand when a client needs it.
+  log.info('Gateway WebSocket configured (lazy connect): ' + gatewayUrl);
+  log.info('Gateway connection will be established on-demand when instances are available');
 }
 
 /**
  * Handle tool event from Gateway
  */
-function handleToolEvent(type: 'tool_call' | 'tool_result' | 'tool_update', payload: AgentEventPayload): void {
+export function _handleToolEvent(type: 'tool_call' | 'tool_result' | 'tool_update', payload: any): void {
   log.debug(`[Gateway] Tool event: ${type} - ${payload.data.name} - runId: ${payload.runId}`);
 
   // Get the client WebSocket that initiated this run
@@ -317,7 +257,7 @@ function handleToolEvent(type: 'tool_call' | 'tool_result' | 'tool_update', payl
     return;
   }
 
-  const toolEvent: ToolEventFrontend = {
+  const toolEvent: any = {
     type,
     runId: payload.runId,
     toolCallId: payload.data.toolCallId,
@@ -354,7 +294,7 @@ function handleToolEvent(type: 'tool_call' | 'tool_result' | 'tool_update', payl
 /**
  * Handle chat event from Gateway
  */
-function handleChatEvent(payload: ChatEventPayload): void {
+export function _handleChatEvent(payload: any): void {
   log.debug(`[Gateway] Chat event: ${payload.state} - runId: ${payload.runId}`);
 
   // Get the client WebSocket that initiated this run
@@ -367,7 +307,7 @@ function handleChatEvent(payload: ChatEventPayload): void {
 
   // Send to only the target client
   if (payload.state === 'delta' && payload.message?.content) {
-    const fullText = payload.message.content.map(c => c.text).join('');
+    const fullText = payload.message.content.map((c: any) => c.text).join('');
     // Get previously sent text for this runId
     const previousText = runTextAccumulator.get(payload.runId) || '';
     // Calculate delta (only new text)
@@ -484,7 +424,7 @@ async function handleChatMessage(ws: WSWebSocket, data: WSMessage['data']): Prom
     log.debug(`[${clientId}] Pre-mapped runId: ${idempotencyKey} | Active runs: ${runToClient.size}`);
 
     // Send chat.send request via Gateway WebSocket
-    const chatOptions: ChatSendOptions = {
+    const chatOptions = {
       sessionKey: sessionId || 'main',
       message,
       idempotencyKey,

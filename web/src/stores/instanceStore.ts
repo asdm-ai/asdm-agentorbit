@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
 import type { Instance } from '../types/instance';
 import { getMainApiClient } from '../services/apiClient';
-import { useChatStore } from './chatStore';
 
 export interface InstanceState {
   // 当前选中的实例
@@ -212,17 +211,13 @@ export const useInstanceStore = create<InstanceState>()(
           set({ isSwitching: true, error: null });
 
           try {
-            // 更新当前实例
+            // 只更新当前实例 ID，不操作 chatStore
+            // chatStore 的 clearForInstanceSwitch/createSession 由 useInstance hook 统一调用
             set({
               currentInstance: instance,
               currentInstanceId: instanceId,
               isSwitching: false,
             });
-
-            // 切换实例后，清空当前会话并创建新会话
-            const chatStore = useChatStore.getState();
-            chatStore.clearMessages();
-            chatStore.createSession();
 
             return true;
           } catch (error) {

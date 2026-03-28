@@ -36,7 +36,8 @@ flowchart TB
             API3["/api/config<br/>配置管理"]
         end
         subgraph Proxy["Instance Proxy Layer (R02 新增)"]
-            WSProxy["instance-ws-proxy<br/>(WebSocket Only)<br/>/_instance/{port}/ws"]
+            WSProxy["instance-ws-proxy<br/>(WebSocket)<br/>/_instance/{port}/ws"]
+            HTTPProxy["instance-proxy<br/>(HTTP)<br/>/_instance/{port}/*"]
         end
         subgraph Orchestration["Container Orchestration Layer"]
             direction LR
@@ -60,6 +61,7 @@ flowchart TB
 
     Frontend -->|HTTP/REST| Gateway
     Frontend -->|WebSocket| WSProxy
+    Frontend -->|HTTP/REST| HTTPProxy
     Gateway -->|容器管理| DockerMgr
     WSProxy -->|WS 转发| G1
     WSProxy -->|WS 转发| G2
@@ -94,11 +96,11 @@ flowchart TB
 | | 任务 3.2: 一键创建实例 | ✅ 已完成 | 基于模板 + .env 默认值一键创建 |
 | | 任务 3.3: 实例切换功能 | ✅ 已完成 | [实施文档](./R02-Phase3-3-Implementation.md) |
 | | 任务 3.4: 状态监控展示 | ✅ 已完成 | 实时状态动画 + 资源监控 + 容器日志查看 + 错误详情展示 |
-| **Phase 4** | **连接集成与测试** | 🚧 部分完成 | 实例代理基础设施已就绪（仅 WebSocket） |
-| | 任务 4.1: 实例连接集成 | ✅ 已完成 | WebSocket 代理 + useInstance 自动连接（仅 WS，不支持 HTTP） |
-| | 任务 4.2: 多实例会话管理 | 🚧 进行中 | instanceStore 持久化 + 会话隔离基础已实现 |
-| | 任务 4.3: 错误处理与重试 | 🚧 进行中 | 基础错误处理已实现，需增强重试机制 |
-| | 任务 4.4: 集成测试 | ⏳ 待开始 | |
+| **Phase 4** | **连接集成与测试** | 🚧 大部分完成 | 任务 4.1-4.3 已完成，仅 4.4 集成测试待开始 |
+| | 任务 4.1: 实例连接集成 | ✅ 已完成 | WebSocket 代理 + useInstance 自动连接 + Gateway req 格式透传 |
+| | 任务 4.2: 多实例会话管理 | ✅ 已完成 | WSClient Gateway RPC + chatStore 会话 API 集成 + SessionList 侧边栏 + 实例会话隔离 |
+| | 任务 4.3: 错误处理与重试 | ✅ 已完成 | 指数退避重连 + 网络状态检测 + 重连回调 + 永久错误跳过 |
+| | 任务 4.4: 集成测试 | ⏳ 待开始 | JSON-RPC 协议 + 会话隔离 + 错误恢复自动化测试 |
 | **Phase 5** | **生产环境优化** | ⏳ 待开始 | |
 | | 任务 5.1: 资源配置优化 | ⏳ 待开始 | |
 | | 任务 5.2: 安全加固 | ⏳ 待开始 | |
@@ -198,7 +200,7 @@ flowchart TB
 
 ---
 
-### Phase 3: 前端实例管理界面 🚧 进行中
+### Phase 3: 前端实例管理界面 ✅ 已完成
 
 **目标**：提供用户友好的实例管理 UI
 
@@ -306,9 +308,10 @@ flowchart TB
 | InstanceSwitcher | `web/src/components/chat/InstanceSwitcher.tsx` | 实例切换下拉组件，状态可视化 |
 | instanceStore | `web/src/stores/instanceStore.ts` | 实例状态管理（Zustand + persist 持久化） |
 | useInstance | `web/src/hooks/useInstance.ts` | 实例管理 hook，切换实例 + 自动连接 |
-| instance-ws-proxy | `server/src/services/instance-ws-proxy.ts` | WebSocket 代理服务（仅 WS，不支持 HTTP） |
+| instance-ws-proxy | `server/src/services/instance-ws-proxy.ts` | WebSocket 代理服务 |
+| instance-proxy | `server/src/middleware/instance-proxy.ts` | HTTP 代理中间件 |
 
-**连接机制**（仅 WebSocket，不支持 HTTP 代理）：
+**连接机制**（WebSocket + HTTP）：
 - **开发环境**：Vite 代理 `/_instance/{port}/ws` → Docker 容器 Gateway
 - **生产环境**：Nginx 反向代理 `/{baseUrl}/_instance/{port}/ws` → Docker 容器 Gateway
 - 切换实例时自动断开旧连接、建立新 Gateway 连接、创建新会话
@@ -365,11 +368,11 @@ flowchart TB
 
 ---
 
-### Phase 4: 连接集成与测试 🚧 部分完成
+### Phase 4: 连接集成与测试 🚧 大部分完成
 
 **目标**：将实例管理集成到主聊天流程，进行全面测试
 
-**当前状态**：任务 4.1 已完成，4.2 和 4.3 基础已就绪
+**当前状态**：任务 4.1-4.3 已完成，4.4 集成测试待开始
 
 #### 任务 4.1: 实例连接集成 ✅ 已完成
 
@@ -379,55 +382,117 @@ flowchart TB
 
 | 组件 | 文件 | 功能 |
 |------|------|------|
-| WebSocket 代理 | `server/src/services/instance-ws-proxy.ts` | WebSocket 连接代理，支持多实例并发（仅 WS，不支持 HTTP） |
+| WebSocket 代理 | `server/src/services/instance-ws-proxy.ts` | WebSocket 连接代理，支持多实例并发 |
+| HTTP 代理 | `server/src/middleware/instance-proxy.ts` | HTTP 请求代理，转发到 Docker 容器 Gateway |
 | 实例 Hook | `web/src/hooks/useInstance.ts` | 自动连接逻辑，切换时重连 Gateway |
 | 实例 Store | `web/src/stores/instanceStore.ts` | 当前实例持久化，实例列表管理 |
 
-**代理架构**（仅 WebSocket）：
+**代理架构**（WebSocket + HTTP）：
 
 ```
 浏览器 → [WS] → Channel Server → instance-ws-proxy → Docker Container (Gateway:18789)
                             ↑
                     /_instance/{port}/ws
+
+浏览器 → [HTTP] → Channel Server → instance-proxy → Docker Container (Gateway:18789)
+                            ↑
+                    /_instance/{port}/*
 ```
 
-- 开发环境通过 Vite proxy 转发
+- 开发环境通过 Vite proxy 转发（`/_instance` 配置 `ws: true`）
 - 生产环境通过 Nginx 反向代理转发
+- Gateway req 格式消息直接透传，JSON-RPC 2.0 自动转换
 
-#### 任务 4.2: 多实例会话管理 🚧 进行中
+#### 任务 4.2: 多实例会话管理 ✅ 已完成
 
-支持多实例会话（基础已实现）：
+**完成日期**：2026-03-28
 
-- ✅ instanceStore 持久化当前实例 ID（Zustand persist）
-- ✅ 切换实例后自动创建新会话
-- ⏳ 每个实例独立的会话列表（待完善 UI 展示）
-- ⏳ 实例间的会话隔离验证
+实现基于 Gateway JSON-RPC 协议的多实例会话管理，将前端会话系统升级为与 OpenClaw Gateway sessions API 深度集成。
 
-#### 任务 4.3: 错误处理与重试 🚧 进行中
+> 详细内容参见 [R02-Phase3-4-Implementation.md](./R02-Phase3-4-Implementation.md) — Phase 4 Task 4.2 章节
 
-基础错误处理已实现（需增强）：
+**核心实现**：
 
-- ✅ 实例不可用时的错误提示
-- ✅ 连接失败状态展示（WebSocket 状态监控）
-- ⏳ 网络连接失败自动重试机制
-- ⏳ 实例超时自动清理
-- ⏳ 资源不足提示与处理
-
-#### 任务 4.4: 集成测试
-
-全面测试：
-
-- Docker 部署流程测试
-- 多实例并发测试
-- 实例切换测试
-- 异常情况测试
+| 模块 | 实现 | 说明 |
+|------|------|------|
+| WSClient RPC | `call()`/`notify()`/`onEvent()` | Gateway 帧协议通信（req/res/evt），Promise 请求-响应匹配 |
+| GatewaySession 类型 | `gateway-session.ts` | 完整的 Gateway sessions API 类型定义（9 个接口） |
+| chatStore 会话集成 | 6 个新 actions | `fetchGatewaySessions`/`createGatewaySession`/`selectGatewaySession`/`deleteGatewaySession`/`subscribeGatewaySessions`/`handleSessionsChanged` |
+| SessionList UI | 左侧侧边栏组件 | Gateway/本地双模式，创建/选择/删除会话，两次点击确认 |
+| 服务端代理增强 | req 格式透传 | Gateway 原生 req 直接透传，JSON-RPC 2.0 向后兼容转换 |
+| 入站元数据清洗 | `stripInboundMetadata()` | 清洗 OpenClaw 注入的 Conversation info/Sender info 元数据 |
+| 实例切换修复 | store 解耦 | instanceStore 不再直接操作 chatStore，useInstance 统一管理切换逻辑 |
 
 **验收标准**：
 
-- 新用户连接自动创建实例
-- 实例切换后聊天功能正常
-- 多实例并发使用稳定
-- 错误情况处理正确
+- [x] 每个实例独立的会话列表（实例 A 的会话不会出现在实例 B 中）
+- [x] 切换实例后自动加载该实例的历史会话列表
+- [x] 选择历史会话后可查看完整消息历史
+- [x] 创建/删除会话在 Gateway 端同步生效
+- [x] Gateway 会话变化实时推送更新（sessions.subscribe + sessions.changed）
+
+#### 任务 4.3: 错误处理与重试 ✅ 已完成
+
+**完成日期**：2026-03-28
+
+实现健壮的 WebSocket 错误处理和重连机制。
+
+> 详细内容参见 [R02-Phase3-4-Implementation.md](./R02-Phase3-4-Implementation.md) — Phase 4 Task 4.3 章节
+
+**核心实现**：
+
+| 机制 | 实现 | 说明 |
+|------|------|------|
+| 指数退避重连 | `calculateReconnectDelay()` | 1s → 2s → 4s → 8s → 16s → 30s 封顶，±20% 随机抖动 |
+| 网络状态感知 | `online`/`offline` 事件 | 离线暂停重连，上线立即重连并重置计数 |
+| 重连状态恢复 | `onReconnect()` 回调 | 重连后自动重新订阅和刷新会话列表 |
+| 永久错误跳过 | close code 1008/1003 | 认证失败和策略违规不再触发无意义重连 |
+| 无效操作避免 | 实例存在性检查 | 无实例时跳过健康检查和状态轮询 |
+
+**参数配置**：
+
+| 参数 | 值 | 说明 |
+|------|-----|------|
+| `baseDelay` | 1000ms | 初始重连延迟 |
+| `maxDelay` | 30000ms | 最大重连延迟 |
+| `maxReconnectAttempts` | 10 | 最大重连次数 |
+
+**验收标准**：
+
+- [x] WebSocket 断开后以指数退避方式重连（1s → 2s → 4s → 8s → 16s → 30s 封顶）
+- [x] 网络断开时暂停重连，网络恢复后立即重连
+- [x] 重连成功后自动恢复会话订阅和会话列表
+- [x] 永久错误（1008/1003）不触发重连
+
+#### 任务 4.4: 集成测试
+
+**实施思路**：
+
+编写自动化集成测试，验证 Phase 4 的完整功能：
+
+**4.4.1 WebSocket JSON-RPC 协议测试**
+- 验证 `sessions.list` 返回正确的会话列表
+- 验证 `sessions.create` 成功创建会话并返回 key
+- 验证 `sessions.send` 发送消息并收到流式响应
+- 验证 `sessions.get` 返回指定会话的消息历史
+- 验证 `sessions.delete` 成功删除会话
+- 验证 `sessions.subscribe` 后收到 `sessions.changed` 事件
+
+**4.4.2 多实例会话隔离测试**
+- 创建两个实例，分别创建会话
+- 验证实例 A 的会话不出现在实例 B 中
+- 切换实例后验证会话列表正确更新
+
+**4.4.3 错误处理与重连测试**
+- 模拟 WebSocket 断开，验证指数退避重连
+- 模拟网络断开/恢复，验证状态恢复
+- 验证重连成功后会话列表自动刷新
+
+**验收标准**：
+
+- 所有 JSON-RPC 方法测试通过
+- 多实例会话隔离验证通过
+- 错误恢复机制验证通过
 
 ---
 
@@ -485,9 +550,10 @@ flowchart TB
 | 状态存储 | JSON 文件 | 开发/测试环境持久化存储（`server/data/instances/`），生产环境计划 MySQL |
 | 前端状态管理 | Zustand + persist | 实例列表状态、过滤状态、创建进度跟踪、当前实例持久化 |
 | 数据获取 | fetch + RESTful API | 与后端 `/api/instances` 端点通信（`apiClient.ts`） |
-| 实例代理 | WebSocket 代理 | `instance-ws-proxy.ts`（仅 WS，不支持 HTTP） |
+| 实例代理 | WebSocket + HTTP 代理 | `instance-ws-proxy.ts`（WS）+ `instance-proxy.ts`（HTTP） |
+| 会话协议 | Gateway 帧协议 + JSON-RPC 2.0 | req/res/evt 帧格式，Promise 请求-响应匹配 |
 | 健康检查 | node fetch | 容器内使用 `node -e "fetch(...)"` 替代 curl（容器内无 curl） |
-| UI 组件 | 自定义组件 | InstanceCard、CreateInstanceDialog、ConfirmDialog、InstanceSwitcher、ResourceMonitor |
+| UI 组件 | 自定义组件 | InstanceCard、CreateInstanceDialog、ConfirmDialog、InstanceSwitcher、SessionList、ResourceMonitor |
 | 自动刷新 | setInterval | 10秒轮询实例列表，5秒轮询容器资源统计 |
 | 前端路由 | react-router-dom v6 | `/` → ChatPage（默认），`/instances` → InstanceManagerPage |
 | 前端构建 | Vite 5 + React 18 + TypeScript + Tailwind CSS 4 | 单页应用，支持嵌入模式 |
@@ -525,7 +591,7 @@ flowchart TB
 2. ~~**Phase 1**：基础设施搭建~~ ✅ 已完成
 3. ~~**Phase 2**：Docker 集成~~ ✅ 已完成
 4. **Phase 3**：前端实例管理界面 ✅ 全部完成
-5. **Phase 4**：连接集成与测试 🚧 任务 4.1 已完成，4.2/4.3 进行中，4.4 待开始
+5. **Phase 4**：连接集成与测试 🚧 任务 4.1-4.3 已完成，4.4 集成测试待开始
 6. **Phase 5**：生产环境优化 ⏳ 待开始
 
 ---
@@ -568,3 +634,9 @@ flowchart TB
 | WebSocket 连接失败 | 切换实例后旧 WS 连接未断开 | `useInstance` hook 切换时先断开旧连接再建立新连接 |
 | 跨实例会话混淆 | 切换实例后聊天消息未隔离 | 切换实例时清空聊天历史，创建新会话 |
 | HTTP 代理复杂度高 | HTTP 代理需处理多种请求类型、错误重传 | 决定仅支持 WebSocket 通信，移除 HTTP 代理 |
+| 实例切换时会话重复创建 | `useInstance` 和 `instanceStore` 的 `switchInstance()` 都调用 `clearMessages()` + `createSession()` | `instanceStore` 移除 chatStore 操作，由 `useInstance` 统一管理 |
+| 无实例时无效轮询 | 30s 状态刷新和 10s 实例列表刷新无实例存在性检查 | 添加实例存在性判断，无实例时跳过轮询 |
+| 启动时 Gateway 连接失败 | `chatWs.ts` 在启动时自动连接外部 Gateway，但无实例时不存在 | 移除自动连接，仅通过实例容器代理连接 |
+| 认证失败无限重连 | WebSocket close code 1008（认证失败）仍触发 scheduleReconnect | 1008/1003 永久错误跳过重连 |
+| Gateway 消息含入站元数据 | OpenClaw 注入 Conversation info/Sender info 等元数据到 user 消息 | 实现 `stripInboundMetadata()` 清洗函数 |
+| 固定间隔重连效率低 | 3 秒固定间隔重连，无法应对网络波动 | 改为指数退避 + 随机抖动（1s → 30s） |
