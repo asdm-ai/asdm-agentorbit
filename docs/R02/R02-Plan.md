@@ -11,60 +11,62 @@
 
 ## 整体架构
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                              用户浏览器                                       │
-│  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │                    React Frontend (Vite)                             │   │
-│  │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐              │   │
-│  │  │ Chat View    │  │ Instance    │  │ Settings    │              │   │
-│  │  │ 对话界面     │  │ Manager     │  │ 设置页面   │              │   │
-│  │  │ + Switcher   │  │ 管理页面   │  │            │              │   │
-│  │  └──────────────┘  └──────────────┘  └──────────────┘              │   │
-│  │  Stores: chatStore / instanceStore / settingsStore (Zustand)        │   │
-│  └─────────────────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                        │
-                                        ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                    Node.js Express Backend (Port 3001)                      │
-│  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │                      API Gateway Layer                               │   │
-│  │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐              │   │
-│  │  │ /api/instances│  │ /api/chat    │  │ /api/config │              │   │
-│  │  │ 实例管理     │  │ 对话接口     │  │ 配置管理   │              │   │
-│  │  └──────────────┘  └──────────────┘  └──────────────┘              │   │
-│  └─────────────────────────────────────────────────────────────────────┘   │
-│  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │                   Instance Proxy Layer (R02 新增)                    │   │
-│  │  ┌──────────────────────────────────────────────────────────┐       │   │
-│  │  │ instance-ws-proxy (WebSocket Only)                       │       │   │
-│  │  │ /_instance/{port}/ws                                     │       │   │
-│  │  └──────────────────────────────────────────────────────────┘       │   │
-│  └─────────────────────────────────────────────────────────────────────┘   │
-│  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │                 Container Orchestration Layer                       │   │
-│  │  ┌──────────────────┐  ┌──────────────────┐                        │   │
-│  │  │ DockerManager    │  │ K8sManager (R03) │                        │   │
-│  │  │ (dockerode)      │  │ (K8s API)        │                        │   │
-│  │  └──────────────────┘  └──────────────────┘                        │   │
-│  └─────────────────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────────────────┘
-           │
-           ▼
-┌─────────────────────────┐
-│   Docker Host           │
-│ ┌─────────────────────┐ │
-│ │ Container 1        │ │
-│ │ OpenClaw Gateway   │ │
-│ │ Port: 18800         │ │
-│ └─────────────────────┘ │
-│ ┌─────────────────────┐ │
-│ │ Container 2        │ │
-│ │ OpenClaw Gateway   │ │
-│ │ Port: 18801         │ │
-│ └─────────────────────┘ │
-└─────────────────────────┘
+#### Mermaid 架构图
+
+```mermaid
+flowchart TB
+    subgraph Browser["🌐 用户浏览器"]
+        direction TB
+        subgraph Frontend["React Frontend (Vite)"]
+            direction LR
+            Chat["💬 Chat View<br/>对话界面 + Switcher"]
+            InstanceMgr["📋 Instance Manager<br/>管理页面"]
+            Settings["⚙️ Settings<br/>设置页面"]
+        end
+        Stores["Stores: chatStore / instanceStore<br/>/ settingsStore (Zustand)"]
+        Stores -.-> Frontend
+    end
+
+    subgraph Backend["🖥️ Node.js Express Backend (Port 3001)"]
+        direction TB
+        subgraph Gateway["API Gateway Layer"]
+            direction LR
+            API1["/api/instances<br/>实例管理"]
+            API2["/api/chat<br/>对话接口"]
+            API3["/api/config<br/>配置管理"]
+        end
+        subgraph Proxy["Instance Proxy Layer (R02 新增)"]
+            WSProxy["instance-ws-proxy<br/>(WebSocket Only)<br/>/_instance/{port}/ws"]
+        end
+        subgraph Orchestration["Container Orchestration Layer"]
+            direction LR
+            DockerMgr["DockerManager<br/>(dockerode)"]
+            K8sMgr["K8sManager (R03)<br/>(K8s API)"]
+        end
+    end
+
+    subgraph DockerHost["🐳 Docker Host"]
+        direction TB
+        subgraph C1["Container 1"]
+            G1["OpenClaw Gateway<br/>:18800"]
+        end
+        subgraph C2["Container 2"]
+            G2["OpenClaw Gateway<br/>:18801"]
+        end
+        subgraph CN["Container N"]
+            GN["OpenClaw Gateway<br/>:1880N"]
+        end
+    end
+
+    Frontend -->|HTTP/REST| Gateway
+    Frontend -->|WebSocket| WSProxy
+    Gateway -->|容器管理| DockerMgr
+    WSProxy -->|WS 转发| G1
+    WSProxy -->|WS 转发| G2
+    WSProxy -->|WS 转发| GN
+    DockerMgr -->|创建/启停| G1
+    DockerMgr -->|创建/启停| G2
+    DockerMgr -->|创建/启停| GN
 ```
 
 ---
