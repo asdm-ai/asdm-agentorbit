@@ -511,6 +511,19 @@ export class ApiClient {
     const result = await this.handleResponse<{ success: true; data: ResourceUsage }>(response);
     return result.data;
   }
+
+  /**
+   * 获取实例容器日志
+   */
+  async getInstanceLogs(id: string, tail: number = 100): Promise<string> {
+    const url = `${this.baseUrl}/api/instances/${id}/logs?tail=${tail}`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const result = await this.handleResponse<{ success: true; data: { logs: string } }>(response);
+    return result.data.logs;
+  }
 }
 
 // ==================== Singleton ====================

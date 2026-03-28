@@ -335,4 +335,36 @@ router.get('/:id/stats', async (req: Request<{ id: string }>, res: Response) => 
   }
 });
 
+/**
+ * GET /api/instances/:id/logs
+ * 获取实例容器日志
+ */
+router.get('/:id/logs', async (req: Request<{ id: string }>, res: Response) => {
+  try {
+    const { id } = req.params;
+    const tail = parseInt(req.query.tail as string) || 100;
+
+    if (tail < 1 || tail > 2000) {
+      return res.status(400).json({
+        success: false,
+        error: 'tail must be between 1 and 2000'
+      });
+    }
+
+    const manager = getInstanceManager();
+    const logs = await manager.getInstanceLogs(id, tail);
+
+    res.json({
+      success: true,
+      data: { logs }
+    });
+  } catch (error: any) {
+    console.error('Failed to get instance logs:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to get instance logs'
+    });
+  }
+});
+
 export default router;

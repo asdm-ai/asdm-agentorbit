@@ -4,6 +4,7 @@ import { getMainApiClient } from '../services/apiClient';
 import { InstanceCard } from '../components/instance/InstanceCard';
 import { CreateInstanceDialog } from '../components/instance/CreateInstanceDialog';
 import { ConfirmDialog } from '../components/instance/ConfirmDialog';
+import { LogViewer } from '../components/instance/LogViewer';
 import { PlusIcon, RefreshIcon, FilterIcon, BoxCubeIcon, ChevronDownIcon } from '../icons';
 
 type StatusFilter = 'all' | InstanceStatus;
@@ -101,6 +102,9 @@ export const InstanceManagerPage: React.FC = () => {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Instance | null>(null);
+
+  // Log viewer state
+  const [logTarget, setLogTarget] = useState<{ id: string; name: string } | null>(null);
 
   // Resource stats state (keyed by instance id)
   const [statsMap, setStatsMap] = useState<Record<string, ResourceUsage>>({});
@@ -284,6 +288,15 @@ export const InstanceManagerPage: React.FC = () => {
       setOperatingId(null);
     }
   }, [fetchInstances]);
+
+  const handleViewLogs = useCallback((id: string, name: string) => {
+    setLogTarget({ id, name });
+  }, []);
+
+  const fetchLogs = useCallback(async (id: string, tail: number) => {
+    const api = getMainApiClient();
+    return await api.getInstanceLogs(id, tail);
+  }, []);
 
   // Status summary counts
   const statusCounts = {
@@ -492,6 +505,7 @@ export const InstanceManagerPage: React.FC = () => {
                 onStop={handleStop}
                 onDelete={handleDelete}
                 onSetDefault={handleSetDefault}
+                onViewLogs={handleViewLogs}
               />
             ))}
           </div>
@@ -516,6 +530,17 @@ export const InstanceManagerPage: React.FC = () => {
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
       />
+
+      {/* Log Viewer Dialog */}
+      {logTarget && (
+        <LogViewer
+          instanceId={logTarget.id}
+          instanceName={logTarget.name}
+          open={!!logTarget}
+          onClose={() => setLogTarget(null)}
+          fetchLogs={fetchLogs}
+        />
+      )}
     </div>
   );
 };

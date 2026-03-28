@@ -39,6 +39,7 @@ export interface InstanceCardProps {
   onStop: (id: string) => void;
   onDelete: (id: string) => void;
   onSetDefault: (id: string) => void;
+  onViewLogs: (id: string, name: string) => void;
 }
 
 const statusConfig: Record<Instance['status'], { label: string; color: string; bgColor: string; dotColor: string; borderColor: string }> = {
@@ -58,6 +59,7 @@ export const InstanceCard: React.FC<InstanceCardProps> = ({
   onStop,
   onDelete,
   onSetDefault,
+  onViewLogs,
 }) => {
   const status = statusConfig[instance.status];
   const canStart = instance.status === 'stopped' || instance.status === 'error';
@@ -142,6 +144,21 @@ export const InstanceCard: React.FC<InstanceCardProps> = ({
         </div>
       )}
 
+      {/* Error Details (error instances only) */}
+      {instance.status === 'error' && Boolean(instance.metadata?.error) && (
+        <div className="mb-4 p-3 bg-error-50 dark:bg-error-500/10 border border-error-200 dark:border-error-500/20">
+          <div className="flex items-start gap-2">
+            <svg className="w-4 h-4 text-error-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-error-700 dark:text-error-400 mb-1">错误信息</p>
+              <p className="text-xs text-error-600 dark:text-error-400 font-mono break-all">{String(instance.metadata.error)}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Info grid */}
       <div className="grid grid-cols-2 gap-3 mb-4 text-xs">
         <div>
@@ -172,6 +189,19 @@ export const InstanceCard: React.FC<InstanceCardProps> = ({
 
       {/* Actions */}
       <div className="flex items-center gap-2 mt-auto pt-4 border-t border-gray-100 dark:border-gray-700">
+        {(instance.status === 'running' || instance.status === 'stopped' || instance.status === 'error') && (
+          <button
+            onClick={() => onViewLogs(instance.id, instance.name)}
+            disabled={isOperating}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed dark:text-gray-400 dark:bg-gray-700/50 dark:hover:bg-gray-700"
+            title="查看容器日志"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            日志
+          </button>
+        )}
         {canStart && (
           <button
             onClick={() => onStart(instance.id)}
