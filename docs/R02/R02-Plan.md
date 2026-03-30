@@ -96,11 +96,11 @@ flowchart TB
 | | 任务 3.2: 一键创建实例 | ✅ 已完成 | 基于模板 + .env 默认值一键创建 |
 | | 任务 3.3: 实例切换功能 | ✅ 已完成 | [实施文档](./R02-Phase3-3-Implementation.md) |
 | | 任务 3.4: 状态监控展示 | ✅ 已完成 | 实时状态动画 + 资源监控 + 容器日志查看 + 错误详情展示 |
-| **Phase 4** | **连接集成与测试** | 🚧 大部分完成 | 任务 4.1-4.3 已完成，仅 4.4 集成测试待开始 |
+| **Phase 4** | **连接集成与测试** | ✅ 已完成 | [测试指南](./R02-Phase4-TestGuide.md) [测试报告](./R02-Phase4-TestReport.md) |
 | | 任务 4.1: 实例连接集成 | ✅ 已完成 | WebSocket 代理 + useInstance 自动连接 + Gateway req 格式透传 |
 | | 任务 4.2: 多实例会话管理 | ✅ 已完成 | WSClient Gateway RPC + chatStore 会话 API 集成 + SessionList 侧边栏 + 实例会话隔离 |
 | | 任务 4.3: 错误处理与重试 | ✅ 已完成 | 指数退避重连 + 网络状态检测 + 重连回调 + 永久错误跳过 |
-| | 任务 4.4: 集成测试 | ⏳ 待开始 | JSON-RPC 协议 + 会话隔离 + 错误恢复自动化测试 |
+| | 任务 4.4: 集成测试 | ✅ 已完成 | 36/36 测试通过（RPC 协议 10 + 会话隔离 15 + 重连恢复 11） |
 | **Phase 5** | **生产环境优化** | ⏳ 待开始 | |
 | | 任务 5.1: 资源配置优化 | ⏳ 待开始 | |
 | | 任务 5.2: 安全加固 | ⏳ 待开始 | |
@@ -368,11 +368,20 @@ flowchart TB
 
 ---
 
-### Phase 4: 连接集成与测试 🚧 大部分完成
+### Phase 4: 连接集成与测试 ✅ 已完成
 
 **目标**：将实例管理集成到主聊天流程，进行全面测试
 
-**当前状态**：任务 4.1-4.3 已完成，4.4 集成测试待开始
+**完成日期**：2026-03-30
+
+**测试结果**：36/36 自动化测试全部通过（总耗时 198.8s）
+
+| 阶段 | 脚本 | 测试数 | 通过 | 失败 | 耗时 |
+|------|------|--------|------|------|------|
+| Step 1 RPC 协议测试 | `gateway-rpc.test.ts` | 10 | **10** | **0** | 51.7s |
+| Step 2 会话隔离测试 | `session-isolation.test.ts` | 15 | **15** | **0** | 100.7s |
+| Step 3 重连恢复测试 | `reconnect-resilience.test.ts` | 11 | **11** | **0** | 46.4s |
+| **合计** | | **36** | **36** | **0** | **198.8s** |
 
 #### 任务 4.1: 实例连接集成 ✅ 已完成
 
@@ -464,35 +473,30 @@ flowchart TB
 - [x] 重连成功后自动恢复会话订阅和会话列表
 - [x] 永久错误（1008/1003）不触发重连
 
-#### 任务 4.4: 集成测试
+#### 任务 4.4: 集成测试 ✅ 已完成
 
-**实施思路**：
+**完成日期**：2026-03-30
 
 编写自动化集成测试，验证 Phase 4 的完整功能：
 
-**4.4.1 WebSocket JSON-RPC 协议测试**
-- 验证 `sessions.list` 返回正确的会话列表
-- 验证 `sessions.create` 成功创建会话并返回 key
+**4.4.1 WebSocket JSON-RPC 协议测试**（`gateway-rpc.test.ts`，10 项）
+- 验证服务器健康检查和容器创建/启动
+- 验证通过代理连接 Gateway WebSocket
+- 验证 `sessions.list`/`sessions.create`/`sessions.get`/`sessions.delete` API
 - 验证 `sessions.send` 发送消息并收到流式响应
-- 验证 `sessions.get` 返回指定会话的消息历史
-- 验证 `sessions.delete` 成功删除会话
-- 验证 `sessions.subscribe` 后收到 `sessions.changed` 事件
 
-**4.4.2 多实例会话隔离测试**
+**4.4.2 多实例会话隔离测试**（`session-isolation.test.ts`，15 项）
 - 创建两个实例，分别创建会话
 - 验证实例 A 的会话不出现在实例 B 中
-- 切换实例后验证会话列表正确更新
+- 验证消息在实例间完全隔离
+- 验证删除实例后其会话不影响其他实例
 
-**4.4.3 错误处理与重连测试**
+**4.4.3 错误处理与重连测试**（`reconnect-resilience.test.ts`，11 项）
 - 模拟 WebSocket 断开，验证指数退避重连
 - 模拟网络断开/恢复，验证状态恢复
 - 验证重连成功后会话列表自动刷新
 
-**验收标准**：
-
-- 所有 JSON-RPC 方法测试通过
-- 多实例会话隔离验证通过
-- 错误恢复机制验证通过
+> 详细内容参见 [R02-Phase4-TestGuide.md](./R02-Phase4-TestGuide.md) | [R02-Phase4-TestReport.md](./R02-Phase4-TestReport.md)
 
 ---
 
@@ -591,7 +595,7 @@ flowchart TB
 2. ~~**Phase 1**：基础设施搭建~~ ✅ 已完成
 3. ~~**Phase 2**：Docker 集成~~ ✅ 已完成
 4. **Phase 3**：前端实例管理界面 ✅ 全部完成
-5. **Phase 4**：连接集成与测试 🚧 任务 4.1-4.3 已完成，4.4 集成测试待开始
+5. ~~**Phase 4**：连接集成与测试~~ ✅ 全部完成（36/36 测试通过）
 6. **Phase 5**：生产环境优化 ⏳ 待开始
 
 ---
@@ -640,3 +644,6 @@ flowchart TB
 | 认证失败无限重连 | WebSocket close code 1008（认证失败）仍触发 scheduleReconnect | 1008/1003 永久错误跳过重连 |
 | Gateway 消息含入站元数据 | OpenClaw 注入 Conversation info/Sender info 等元数据到 user 消息 | 实现 `stripInboundMetadata()` 清洗函数 |
 | 固定间隔重连效率低 | 3 秒固定间隔重连，无法应对网络波动 | 改为指数退避 + 随机抖动（1s → 30s） |
+| 系统会话污染 UI | heartbeat/cron 会话出现在 SessionList 中，导致 UI 混乱 | 前后端双重过滤：后端 `emitSessionsChanged` 抑制事件 + `listSessionsFromStore` 过滤列表；前端 `fetchGatewaySessions` + `handleSessionsChanged` + `SessionList` 三层过滤 |
+| 连续同角色消息重复头 | Gateway 返回多条相同 role 的消息，UI 显示重复角色标签 | `chatStore.selectGatewaySession` 和 `MessageList` 合并连续同 role 消息 |
+| 并发加载同一会话 | 快速切换会话时可能触发多次 `selectGatewaySession` 重复加载 | 新增 `_selectGatewaySessionInflight` 防并发守卫 |
