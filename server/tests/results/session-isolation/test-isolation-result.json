@@ -1,0 +1,113 @@
+{
+  "total": 15,
+  "passed": 15,
+  "failed": 0,
+  "duration": "100.7",
+  "tests": [
+    {
+      "name": "服务器健康检查",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:00:47.393Z",
+      "duration": 30
+    },
+    {
+      "name": "创建实例 A",
+      "passed": true,
+      "message": "耗时 38.4s",
+      "timestamp": "2026-03-30T16:01:25.763Z",
+      "duration": 38400
+    },
+    {
+      "name": "创建实例 B",
+      "passed": true,
+      "message": "耗时 38.4s",
+      "timestamp": "2026-03-30T16:02:04.138Z",
+      "duration": 76775
+    },
+    {
+      "name": "连接实例 A WebSocket",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:02:04.160Z",
+      "duration": 76797
+    },
+    {
+      "name": "连接实例 B WebSocket",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:02:04.175Z",
+      "duration": 76812
+    },
+    {
+      "name": "实例 A 创建会话",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:02:04.185Z",
+      "duration": 76822
+    },
+    {
+      "name": "实例 B 创建会话",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:02:04.196Z",
+      "duration": 76833
+    },
+    {
+      "name": "实例 A 会话列表隔离",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:02:04.205Z",
+      "duration": 76842
+    },
+    {
+      "name": "实例 B 会话列表隔离",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:02:04.214Z",
+      "duration": 76851
+    },
+    {
+      "name": "实例 A 发送消息",
+      "passed": true,
+      "message": "耗时 14.2s",
+      "timestamp": "2026-03-30T16:02:18.389Z",
+      "duration": 91026
+    },
+    {
+      "name": "实例 B 发送消息",
+      "passed": true,
+      "message": "耗时 9.0s",
+      "timestamp": "2026-03-30T16:02:27.406Z",
+      "duration": 100043
+    },
+    {
+      "name": "实例 A 消息历史隔离",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:02:27.410Z",
+      "duration": 100047
+    },
+    {
+      "name": "实例 B 消息历史隔离",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:02:27.413Z",
+      "duration": 100050
+    },
+    {
+      "name": "删除实例 A 会话",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:02:27.423Z",
+      "duration": 100060
+    },
+    {
+      "name": "实例 A 删除不影响实例 B",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:02:27.427Z",
+      "duration": 100064
+    }
+  ]
+}

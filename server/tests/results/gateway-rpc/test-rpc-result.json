@@ -1,0 +1,78 @@
+{
+  "total": 10,
+  "passed": 10,
+  "failed": 0,
+  "duration": "51.7",
+  "tests": [
+    {
+      "name": "服务器健康检查",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T15:58:32.212Z",
+      "duration": 30
+    },
+    {
+      "name": "创建并启动容器",
+      "passed": true,
+      "message": "耗时 38.4s",
+      "timestamp": "2026-03-30T15:59:10.602Z",
+      "duration": 38420
+    },
+    {
+      "name": "Gateway 健康检查",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T15:59:10.609Z",
+      "duration": 38427
+    },
+    {
+      "name": "通过代理连接 Gateway WebSocket",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T15:59:10.628Z",
+      "duration": 38446
+    },
+    {
+      "name": "sessions.list",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T15:59:10.634Z",
+      "duration": 38452
+    },
+    {
+      "name": "sessions.create",
+      "passed": true,
+      "message": "耗时 0.6s",
+      "timestamp": "2026-03-30T15:59:11.203Z",
+      "duration": 39021
+    },
+    {
+      "name": "sessions.get",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T15:59:11.208Z",
+      "duration": 39026
+    },
+    {
+      "name": "sessions.send + 流式接收",
+      "passed": true,
+      "message": "耗时 11.5s",
+      "timestamp": "2026-03-30T15:59:22.724Z",
+      "duration": 50542
+    },
+    {
+      "name": "sessions.delete",
+      "passed": true,
+      "message": "耗时 0.8s",
+      "timestamp": "2026-03-30T15:59:23.564Z",
+      "duration": 51382
+    },
+    {
+      "name": "sessions.subscribe + 变更推送",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T15:59:23.574Z",
+      "duration": 51392
+    }
+  ]
+}

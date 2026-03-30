@@ -1,0 +1,85 @@
+{
+  "total": 11,
+  "passed": 11,
+  "failed": 0,
+  "duration": "46.4",
+  "tests": [
+    {
+      "name": "服务器健康检查",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:02:36.724Z",
+      "duration": 30
+    },
+    {
+      "name": "创建并启动容器",
+      "passed": true,
+      "message": "耗时 38.4s",
+      "timestamp": "2026-03-30T16:03:15.125Z",
+      "duration": 38431
+    },
+    {
+      "name": "正常连接 Gateway",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:03:15.147Z",
+      "duration": 38453
+    },
+    {
+      "name": "sessions.subscribe 注册",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:03:15.150Z",
+      "duration": 38456
+    },
+    {
+      "name": "模拟断开 + 验证自动重连",
+      "passed": true,
+      "message": "耗时 1.1s",
+      "timestamp": "2026-03-30T16:03:16.222Z",
+      "duration": 39528
+    },
+    {
+      "name": "验证指数退避间隔",
+      "passed": true,
+      "message": "耗时 3.3s",
+      "timestamp": "2026-03-30T16:03:19.566Z",
+      "duration": 42872
+    },
+    {
+      "name": "重连后恢复会话订阅",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:03:19.570Z",
+      "duration": 42876
+    },
+    {
+      "name": "重连后会话列表刷新",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:03:19.575Z",
+      "duration": 42881
+    },
+    {
+      "name": "多次断开-重连循环 (3次)",
+      "passed": true,
+      "message": "耗时 3.2s",
+      "timestamp": "2026-03-30T16:03:22.814Z",
+      "duration": 46120
+    },
+    {
+      "name": "Gateway 认证失败不重连 (1008)",
+      "passed": true,
+      "message": "SKIP - 需要 Gateway 特殊配置",
+      "timestamp": "2026-03-30T16:03:22.814Z",
+      "duration": 46120
+    },
+    {
+      "name": "Gateway 认证失败不重连 (1008)",
+      "passed": true,
+      "message": "耗时 0.0s",
+      "timestamp": "2026-03-30T16:03:22.814Z",
+      "duration": 46120
+    }
+  ]
+}
