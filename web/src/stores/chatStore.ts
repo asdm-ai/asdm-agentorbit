@@ -44,6 +44,9 @@ export interface ChatState {
   // Internal: reference to the active WSClient for session event handling
   _activeWsClient: WSClient | null;
 
+  // Internal: guard against concurrent selectGatewaySession calls
+  _selectGatewaySessionInflight: string | null;
+
   // UI state
   isLoading: boolean;
   isStreaming: boolean;
@@ -241,6 +244,7 @@ export const useChatStore = create<ChatState>()(
       sessionsLoaded: false,
       isSubscribed: false,
       _activeWsClient: null,
+      _selectGatewaySessionInflight: null,
       isLoading: false,
       isStreaming: false,
       error: null,
@@ -376,7 +380,12 @@ export const useChatStore = create<ChatState>()(
       fetchGatewaySessions: async (wsClient) => {
         try {
           const result = await wsClient.call<SessionsListResult>('sessions.list', {});
-          const entries = result?.sessions || [];
+          const allEntries = result?.sessions || [];
+          // Filter out heartbeat and cron sessions on the frontend (defense-in-depth)
+          const entries = allEntries.filter((e) => {
+            const k = (e.key || '').toLowerCase();
+            return !k.endsWith(':heartbeat') && !/cron:[^:]+:run:/.test(k);
+          });
           set({ gatewaySessions: entries, sessionsLoaded: true });
 
           // Map Gateway entries to local ChatSession objects
@@ -429,6 +438,13 @@ export const useChatStore = create<ChatState>()(
       },
 
       selectGatewaySession: async (key, wsClient) => {
+        // Prevent concurrent loads for the same session
+        if (get()._selectGatewaySessionInflight === key) {
+          console.log('[chatStore] selectGatewaySession already in-flight for', key, '- skipping');
+          return;
+        }
+        set({ _selectGatewaySessionInflight: key });
+
         // Immediately clear messages to avoid showing stale data from previous session
         set({
           currentSessionId: key,
@@ -450,9 +466,21 @@ export const useChatStore = create<ChatState>()(
           const gatewayMessages: GatewayMessage[] = result?.messages || [];
 
           // Convert Gateway messages to local Message format
-          const localMessages: Message[] = gatewayMessages
+          const rawMessages: Message[] = gatewayMessages
             .filter((gm) => gm.role === 'user' || gm.role === 'assistant')
             .map((gm, i) => gatewayMessageToLocal(gm, i));
+
+          // Merge consecutive messages with the same role to avoid duplicate headers
+          const localMessages: Message[] = [];
+          for (const msg of rawMessages) {
+            const prev = localMessages[localMessages.length - 1];
+            if (prev && prev.role === msg.role) {
+              // Merge content into the previous message
+              prev.content += (prev.content ? '\n\n' : '') + msg.content;
+            } else {
+              localMessages.push({ ...msg });
+            }
+          }
 
           // Create or update local session
           const entry = get().gatewaySessions.find((e) => e.key === key);
@@ -474,10 +502,12 @@ export const useChatStore = create<ChatState>()(
             return {
               sessions: [session, ...otherSessions],
               currentSession: session,
+              _selectGatewaySessionInflight: null,
             };
           });
         } catch (error) {
           console.error('[chatStore] Failed to select gateway session:', error);
+          set({ _selectGatewaySessionInflight: null });
         }
       },
 
@@ -564,6 +594,14 @@ export const useChatStore = create<ChatState>()(
       handleSessionsChanged: (event) => {
         const { sessionKey, reason, ...entryFields } = event;
 
+        // Ignore heartbeat and cron sessions — they should not appear in the UI
+        if (sessionKey) {
+          const lowerKey = sessionKey.toLowerCase();
+          if (lowerKey.endsWith(':heartbeat') || /cron:[^:]+:run:/.test(lowerKey)) {
+            return;
+          }
+        }
+
         // Update the gateway session entry
         if (sessionKey) {
           set((state) => {
@@ -627,6 +665,7 @@ export const useChatStore = create<ChatState>()(
           gatewaySessions: [],
           sessionsLoaded: false,
           isSubscribed: false,
+          _selectGatewaySessionInflight: null,
           error: null,
         });
       },

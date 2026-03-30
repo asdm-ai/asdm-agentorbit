@@ -130,8 +130,24 @@ export const SessionList: React.FC<SessionListProps> = ({ open, onToggle }) => {
     }
   }, [hasGateway, wsClient, deleteGatewaySession]);
 
+  // Filter out heartbeat and cron sessions
+  const filteredSessions = sessions.filter((session) => {
+    if (session.gatewayKey) {
+      const lowerKey = session.gatewayKey.toLowerCase();
+      
+      // Check for heartbeat sessions by key pattern
+      if (lowerKey.endsWith(':heartbeat') || 
+          /cron:[^:]+:run:/.test(lowerKey) ||
+          // Also filter out known heartbeat session patterns like "agent:main:main"
+          lowerKey === 'agent:main:main') {
+        return false;
+      }
+    }
+    return true; // Keep non-Gateway sessions
+  });
+
   // Sort sessions by updatedAt (most recent first)
-  const sortedSessions = [...sessions].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const sortedSessions = [...filteredSessions].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
   if (!open) {
     // Collapsed: show just a toggle button
