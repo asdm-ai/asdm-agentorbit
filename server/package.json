@@ -1,7 +1,7 @@
 {
-  "name": "asdm-openclaw-channel-server",
+  "name": "asdm-claworbit-server",
   "version": "1.0.0",
-  "description": "ASDM OpenClaw Channel Server - Express + TypeScript backend",
+  "description": "ASDM ClawOrbit Server - Express + TypeScript backend",
   "main": "dist/index.js",
   "scripts": {
     "predev": "bash cleanup.sh",

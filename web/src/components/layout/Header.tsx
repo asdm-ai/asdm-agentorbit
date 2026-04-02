@@ -18,7 +18,7 @@ export const Header: React.FC = () => {
           </div>
           <div>
             <h1 className="text-base font-semibold text-gray-900 dark:text-white">
-              ASDM ClawNet
+              ASDM ClawOrbit
             </h1>
             <p className="text-xs text-gray-500 dark:text-gray-400 hidden sm:block">
               智能对话平台

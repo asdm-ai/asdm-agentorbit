@@ -1,7 +1,7 @@
 {
-  "name": "asdm-openclaw-channel",
+  "name": "asdm-claworbit",
   "version": "0.1.0",
-  "description": "ASDM OpenClaw Channel - Web and Server monorepo",
+  "description": "ASDM ClawOrbit - Web and Server monorepo",
   "private": true,
   "scripts": {
     "predev": "bash cleanup.sh",

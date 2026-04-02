@@ -1,24 +1,24 @@
 services:
-  asdm-openclaw-channel-web:
+  asdm-claworbit-web:
     build:
       context: .
       dockerfile: web/Dockerfile
       args:
         BASE_PATH: ${BASE_PATH:-/_digidev}
-    image: asdmimages.azurecr.io/openclaw-channel/asdm-openclaw-channel-web
-    container_name: asdm-openclaw-channel-web
+    image: asdmimages.azurecr.io/claworbit/asdm-claworbit-web
+    container_name: asdm-claworbit-web
     ports:
       - "5183:5183"
     depends_on:
-      - asdm-openclaw-channel-server
+      - asdm-claworbit-server
     restart: unless-stopped
 
-  asdm-openclaw-channel-server:
+  asdm-claworbit-server:
     build:
       context: .
       dockerfile: server/Dockerfile
-    image: asdmimages.azurecr.io/openclaw-channel/asdm-openclaw-channel-server
-    container_name: asdm-openclaw-channel-server
+    image: asdmimages.azurecr.io/claworbit/asdm-claworbit-server
+    container_name: asdm-claworbit-server
     # 不对外暴露端口，仅通过 nginx 代理访问
     expose:
       - "3001"
