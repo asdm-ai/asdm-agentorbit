@@ -17,7 +17,7 @@ function AppLayout() {
 
 export const App: React.FC = () => {
   return (
-    <BrowserRouter>
+    <BrowserRouter future={{ v7_relativeSplatPath: true }}>
       <Routes>
         <Route element={<AppLayout />}>
           <Route path="/" element={<ChatPage />} />

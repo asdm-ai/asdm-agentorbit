@@ -381,10 +381,10 @@ export const useChatStore = create<ChatState>()(
         try {
           const result = await wsClient.call<SessionsListResult>('sessions.list', {});
           const allEntries = result?.sessions || [];
-          // Filter out heartbeat and cron sessions on the frontend (defense-in-depth)
+          // Filter out heartbeat, cron, and internal agent sessions on the frontend (defense-in-depth)
           const entries = allEntries.filter((e) => {
             const k = (e.key || '').toLowerCase();
-            return !k.endsWith(':heartbeat') && !/cron:[^:]+:run:/.test(k);
+            return !k.endsWith(':heartbeat') && !/cron:[^:]+:run:/.test(k) && k !== 'agent:main:main';
           });
           set({ gatewaySessions: entries, sessionsLoaded: true });
 
@@ -468,6 +468,16 @@ export const useChatStore = create<ChatState>()(
           // Convert Gateway messages to local Message format
           const rawMessages: Message[] = gatewayMessages
             .filter((gm) => gm.role === 'user' || gm.role === 'assistant')
+            .filter((gm) => {
+              // Filter out HEARTBEAT automation messages (not for user display)
+              const content = typeof gm.content === 'string'
+                ? gm.content
+                : Array.isArray(gm.content)
+                  ? gm.content.map((b: any) => b.text || '').join('')
+                  : '';
+              const trimmed = content.trim();
+              return !trimmed.includes('HEARTBEAT.md') && trimmed !== 'HEARTBEAT_OK';
+            })
             .map((gm, i) => gatewayMessageToLocal(gm, i));
 
           // Merge consecutive messages with the same role to avoid duplicate headers

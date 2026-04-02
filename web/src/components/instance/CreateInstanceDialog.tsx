@@ -64,9 +64,11 @@ export const CreateInstanceDialog: React.FC<CreateInstanceDialogProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    console.log('[CreateInstanceDialog] handleSubmit called, name:', name, 'isSubmitting:', isSubmitting);
     if (!name.trim() || isSubmitting) return;
     setLocalIsSubmitting(true);
     try {
+      console.log('[CreateInstanceDialog] calling onSubmit with:', { name: name.trim(), type, cpu, memory, image });
       await onSubmit({
         name: name.trim(),
         type,
@@ -74,6 +76,7 @@ export const CreateInstanceDialog: React.FC<CreateInstanceDialogProps> = ({
         memory: memory || '4Gi',
         image: showAdvanced ? image || undefined : undefined,
       });
+      console.log('[CreateInstanceDialog] onSubmit completed');
       // Reset form (name will be auto-generated when dialog opens next time)
       setName('');
       setType('docker');
@@ -81,6 +84,8 @@ export const CreateInstanceDialog: React.FC<CreateInstanceDialogProps> = ({
       setMemory('4Gi');
       setImage('');
       setShowAdvanced(false);
+    } catch (err) {
+      console.error('[CreateInstanceDialog] onSubmit error:', err);
     } finally {
       setLocalIsSubmitting(false);
     }

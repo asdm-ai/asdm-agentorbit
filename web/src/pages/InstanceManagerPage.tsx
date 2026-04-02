@@ -208,11 +208,15 @@ export const InstanceManagerPage: React.FC = () => {
   const [creatingName, setCreatingName] = useState<string | null>(null);
 
   const handleCreate = useCallback(async (data: { name: string; type: DeploymentType; cpu?: string; memory?: string; image?: string }) => {
+    console.log('[handleCreate] called with:', data);
     setCreating(true);
     setCreatingName(data.name);
     try {
       const api = getMainApiClient();
-      await api.createInstance(data);
+      console.log('[handleCreate] api.baseUrl:', api['baseUrl']);
+      console.log('[handleCreate] calling createInstance...');
+      const result = await api.createInstance(data);
+      console.log('[handleCreate] createInstance result:', result);
       // Close dialog on success
       setCreateDialogOpen(false);
       // Refresh immediately and then again to catch status transitions
@@ -220,6 +224,7 @@ export const InstanceManagerPage: React.FC = () => {
       setTimeout(fetchInstances, 2000);
       setTimeout(fetchInstances, 5000);
     } catch (err: any) {
+      console.error('[handleCreate] error:', err);
       setError(err.message || '创建实例失败');
     } finally {
       setCreating(false);

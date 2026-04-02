@@ -14,10 +14,8 @@ import {
 
 export class InstanceStorage {
   private dataFilePath: string;
-  private dataDir: string;
 
   constructor(dataDir: string = './data') {
-    this.dataDir = dataDir;
     this.dataFilePath = path.join(dataDir, 'instances.json');
   }
 
@@ -26,8 +24,8 @@ export class InstanceStorage {
    */
   async initialize(): Promise<void> {
     try {
-      // 确保数据目录存在
-      await fs.mkdir(this.dataDir, { recursive: true });
+      // 确保数据文件所在目录存在
+      await fs.mkdir(path.dirname(this.dataFilePath), { recursive: true });
 
       // 检查文件是否存在
       try {

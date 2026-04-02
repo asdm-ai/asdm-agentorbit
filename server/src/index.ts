@@ -264,6 +264,16 @@ async function startServer() {
     // 初始化实例 WebSocket 代理
     initializeInstanceWSProxy(httpServer);
 
+    // 处理端口占用等启动错误
+    httpServer.on('error', (error: any) => {
+      if (error.code === 'EADDRINUSE') {
+        log.error(`Port ${PORT} is already in use. Please kill the process or change the port.`);
+      } else {
+        log.error('Server error:', error);
+      }
+      process.exit(1);
+    });
+
     const server = httpServer.listen(PORT, () => {
       log.info(`ASDM OpenClaw Channel Server running on port ${PORT}`);
       log.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
