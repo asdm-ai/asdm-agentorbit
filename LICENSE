@@ -1,4 +1,4 @@
-ASDM CrawNet License Agreement
+ASDM CrawOrbit License Agreement
 Version 1.0, March 30, 2026
 
 Copyright (C) 2026 ASDM. All rights reserved.
@@ -7,7 +7,7 @@ Copyright (C) 2026 ASDM. All rights reserved.
 1. DEFINITIONS
 ================================================================================
 
-"Software" refers to the ASDM CrawNet software and all associated
+"Software" refers to the ASDM CrawOrbit software and all associated
 documentation, source code, and binary files.
 
 "Organization" means any legal entity, including but not limited to
@@ -51,6 +51,8 @@ Under the Free Use License, You MUST:
 Under the Free Use License, You may NOT:
   - Use the Software for large-scale deployment within an Organization with
     500 or more employees.
+  - Use the Software to provide cloud services, telecommunication services,
+    or SaaS (Software as a Service) offerings to third parties.
   - Remove, alter, or obscure any copyright, license, or attribution notices
     in the Software.
   - Remove, alter, or obscure any ASDM branding elements in the user
@@ -75,6 +77,11 @@ Under the Free Use License, You may NOT:
       200 Users without a valid Commercial License obtained
       from ASDM.
 
+  (d) PROHIBITION ON CLOUD AND SAAS SERVICES: Large Organizations are
+      expressly prohibited from using the Software to provide cloud services,
+      telecommunication services, or SaaS (Software as a Service) offerings
+      to third parties, even within the 200-user limit and 90-day trial period.
+
   (c) EXPIRATION: The Trial License automatically expires upon the earlier
       of: (i) the end of the 90-day trial period, or (ii) the date a
       Commercial License is obtained.
@@ -88,7 +95,7 @@ Under the Free Use License, You may NOT:
 
   For pricing, terms, and to obtain a Commercial License, please visit:
 
-        https://asdm.ai/crawnet
+        https://asdm.ai/craworbit
 
   For licensing inquiries, please contact:
 
@@ -168,7 +175,7 @@ Under the Free Use License, You may NOT:
          如中英文版本存在歧义，以英文版本为准。
 ================================================================================
 
-ASDM CrawNet 许可协议
+ASDM CrawOrbit 许可协议
 版本 1.0，2026年3月30日
 
 版权所有 (C) 2026 ASDM。保留所有权利。
@@ -177,7 +184,7 @@ ASDM CrawNet 许可协议
 1. 定义
 ================================================================================
 
-"软件"指 ASDM CrawNet 软件及其所有相关文档、源代码和二进制文件。
+"软件"指 ASDM CrawOrbit 软件及其所有相关文档、源代码和二进制文件。
 
 "组织"指任何法人实体，包括但不限于公司、合伙企业、政府机关、
 非营利组织和教育机构。
@@ -213,6 +220,7 @@ ASDM CrawNet 许可协议
 
 在免费使用许可下，您不得：
   - 在员工人数达到或超过 500 人的组织中进行大规模部署。
+  - 使用本软件向第三方提供云服务、电信服务或 SaaS（软件即服务）服务。
   - 删除、更改或遮掩软件中的任何版权、许可或署名声明。
   - 删除、更改或遮掩用户界面中的任何 ASDM 品牌标识元素，包括 ASDM 名称、
     产品名称、标识（Logo）、网址、链接以及任何说明文字或署名。
@@ -233,6 +241,10 @@ ASDM CrawNet 许可协议
   (c) 到期：试用许可在以下任一较早日期自动到期：
       (i) 90 天试用期结束之日，或 (ii) 获取商业许可之日。
 
+  (d) 禁止云服务和 SaaS 服务：大型组织明确禁止使用本软件向第三方
+      提供云服务、电信服务或 SaaS（软件即服务）服务，即使是在
+      200 用户限制和 90 天试用期内。
+
 ================================================================================
 4. 商业许可
 ================================================================================
@@ -242,7 +254,7 @@ ASDM CrawNet 许可协议
 
   如需了解价格、条款及获取商业许可，请访问：
 
-        https://asdm.ai/crawnet
+        https://asdm.ai/craworbit
 
   如需许可咨询，请联系：
 
