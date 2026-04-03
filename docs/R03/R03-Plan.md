@@ -124,10 +124,10 @@ graph TB
         end
         subgraph Orchestrator["Container Orchestration Layer"]
             DM["DockerManager\nR02 已实现"]
-            KM["K8sManager\nR03 待实现"]
+            KM["K8sManager\nR03 已实现"]
         end
-        subgraph Storage["存储层 — R02 已实现"]
-            IS["instance-storage\nJSON 文件"]
+        subgraph Storage["存储层 — R02 已实现，R03 增强软删除"]
+            IS["instance-storage\nJSON 文件\n(soft-delete)"]
         end
     end
 
@@ -136,13 +136,14 @@ graph TB
         C2["Container\nOpenClaw Gateway :18789"]
     end
 
-    subgraph K8sCluster["Kubernetes Cluster — R03 待实现"]
+    subgraph K8sCluster["Kubernetes Cluster — R03 已实现"]
         subgraph NS["Namespace: asdm-claworbit"]
             subgraph P1["Pod: openclaw-{id}"]
                 GW1["OpenClaw Gateway :18789"]
             end
             SVC1["Service: openclaw-{id}\nClusterIP :18789"]
             PVC1["PVC: config + workspace"]
+            CM1["ConfigMap: openclaw-{id}-configmap"]
             subgraph P2["Pod: openclaw-{id}"]
                 GW2["OpenClaw Gateway :18789"]
             end
@@ -181,12 +182,15 @@ graph TB
 
 | Phase | 任务 | 状态 | 交付物 |
 |-------|------|------|--------|
-| **Phase 1** | **Kubernetes 客户端与代理层改造** | ⏳ 待开始 | |
-| | 任务 1.1: K8s 客户端封装 | ⏳ 待开始 | `k8s-manager.ts`、`package.json` 依赖 |
-| | 任务 1.2: 实例生命周期管理 | ⏳ 待开始 | `instance-manager.ts` K8s 分支、`types/instance.ts` 扩展 |
-| | 任务 1.3: 持久化机制（PVC） | ⏳ 待开始 | PVC 创建/删除逻辑，StorageClass 配置 |
-| | 任务 1.4: 部署清单模板 | ⏳ 待开始 | `k8s-pod.yaml`、`k8s-service.yaml` |
-| | 任务 1.5: 代理层改造（HTTP/WS） | ⏳ 待开始 | `instance-proxy.ts`、`instance-ws-proxy.ts` 支持 K8s |
+| **Phase 1** | **Kubernetes 客户端与代理层改造** | ✅ 已完成 | |
+| | 任务 1.1: K8s 客户端封装 | ✅ 已完成 | `k8s-manager.ts`（1062 行）、`package.json` 依赖 |
+| | 任务 1.2: 实例生命周期管理 | ✅ 已完成 | `instance-manager.ts` K8s 分支（create/start/stop/delete 全链路）、`types/instance.ts` 扩展 |
+| | 任务 1.3: 持久化机制（PVC） | ✅ 已完成 | PVC 创建/删除逻辑，StorageClass 配置 |
+| | 任务 1.4: 部署清单模板 | ✅ 已完成 | `k8s-pod.yaml`、`k8s-service.yaml`（程序化构建 + ConfigMap 注入） |
+| | 任务 1.5: 代理层改造（HTTP/WS） | ✅ 已完成 | `instance-proxy.ts`、`instance-ws-proxy.ts` 完整 K8s 支持 |
+| **增强** | **软删除与 UI 改进** | ✅ 已完成 | |
+| | 软删除机制 | ✅ 已完成 | 存储/路由/API/前端完整链路 |
+| | 部署类型图标 | ✅ 已完成 | `InstanceSwitcher.tsx` Docker/K8s 类型图标 |
 | **Phase 2** | **集成测试** | ⏳ 待开始 | |
 | | 任务 2.1: 单元测试 | ⏳ 待开始 | `k8s-manager.test.ts`（mock） |
 | | 任务 2.2: 集成测试 | ⏳ 待开始 | `k8s-integration.test.ts`（AKS 集群） |
@@ -372,38 +376,37 @@ Service 资源：名称为 `openclaw-{instanceId}`，selector 匹配 `app: openc
 
 ### 新建文件（9 个）
 
-| # | 文件路径 | 对应任务 | 说明 |
-|---|----------|----------|------|
-| 1 | `server/src/services/k8s-manager.ts` | 1.1 | K8s 客户端封装，参考 `docker-manager.ts` 接口设计。包含 Pod/Service/PVC CRUD、日志获取、状态查询、API Server Proxy URL 生成 |
-| 2 | `server/config/templates/k8s-pod.yaml` | 1.4 | Pod 部署清单模板，包含资源限制、健康检查、PVC 挂载、环境变量注入 |
-| 3 | `server/config/templates/k8s-service.yaml` | 1.4 | ClusterIP Service 模板，暴露 Pod 的 18789 端口 |
-| 4 | `server/src/__tests__/services/k8s-manager.test.ts` | 2.1 | K8s 客户端单元测试（mock K8s API） |
-| 5 | `server/src/__tests__/services/k8s-integration.test.ts` | 2.2 | 端到端 K8s 实例生命周期测试 |
-| 6 | `server/src/__tests__/services/k8s-gateway.test.ts` | 2.3 | Gateway WebSocket 通信测试 |
-| 7 | `asdm-claworbit/docs/R03/R03-Phase1-Implementation.md` | Phase 1 | Phase 1 实施文档 |
-| 8 | `asdm-claworbit/docs/R03/R03-Phase1-TestReport.md` | Phase 1 | Phase 1 测试报告 |
-| 9 | `asdm-claworbit/docs/R03/R03-Phase2-TestReport.md` | Phase 2 | Phase 2 测试报告 |
+| # | 文件路径 | 对应任务 | 状态 | 说明 |
+|---|----------|----------|------|------|
+| 1 | `server/src/services/k8s-manager.ts` | 1.1 | ✅ | K8s 客户端封装（1062 行），含 Pod/Service/PVC/ConfigMap CRUD、日志获取、状态查询、API Server Proxy、metrics-server 统计 |
+| 2 | `server/config/templates/k8s-pod.yaml` | 1.4 | ✅ | Pod 部署清单模板（参考用），实际使用程序化构建 |
+| 3 | `server/config/templates/k8s-service.yaml` | 1.4 | ✅ | ClusterIP Service 模板（参考用），实际使用程序化构建 |
+| 4 | `server/src/__tests__/services/k8s-manager.test.ts` | 2.1 | ⏳ | K8s 客户端单元测试（mock K8s API） |
+| 5 | `server/src/__tests__/services/k8s-integration.test.ts` | 2.2 | ⏳ | 端到端 K8s 实例生命周期测试 |
+| 6 | `server/src/__tests__/services/k8s-gateway.test.ts` | 2.3 | ⏳ | Gateway WebSocket 通信测试 |
+| 7 | `asdm-claworbit/docs/R03/R03-Phase1-Implementation.md` | Phase 1 | ⏳ | Phase 1 实施文档 |
+| 8 | `asdm-claworbit/docs/R03/R03-Phase1-TestReport.md` | Phase 1 | ⏳ | Phase 1 测试报告 |
+| 9 | `asdm-claworbit/docs/R03/R03-Phase2-TestReport.md` | Phase 2 | ⏳ | Phase 2 测试报告 |
 
-### 修改文件（6 个）
+### 修改文件（8 个）
 
-| # | 文件路径 | 对应任务 | 修改内容 |
-|---|----------|----------|----------|
-| 1 | `server/src/services/instance-manager.ts` | 1.2 | **核心修改**：引入 `K8sManager`，替换所有 `type === 'kubernetes'` 分支中的 `console.log` 占位符为实际 K8s 操作（create/start/stop/delete/syncStatus/getStats/getLogs） |
-| 2 | `server/src/services/index.ts` | 1.1 | 新增 `export * from './k8s-manager.js'` 导出 |
-| 3 | `server/src/types/instance.ts` | 1.2 | 扩展 `InstanceMetadata`：补充 `pvcConfigName?`、`pvcWorkspaceName?` 字段 |
-| 4 | `server/src/middleware/instance-proxy.ts` | 1.5 | 路径解析支持 `oc-` 前缀的 K8s 实例 ID；K8s 实例使用 `K8sManager.getServiceProxyUrl()` 作为目标 URL，携带 Bearer token 认证，设置 `rejectUnauthorized: false` |
-| 5 | `server/src/services/instance-ws-proxy.ts` | 1.5 | `extractPortFromPath` 改为 `extractInstanceIdFromPath`，支持 Docker（纯数字端口）和 K8s（oc- 前缀 ID）；K8s 实例使用 `K8sManager.createProxyWebSocket()` 建立带认证的 WebSocket 连接 |
-| 6 | `server/package.json` | 1.1 | 新增依赖 `@kubernetes/client-node`，新增 `@types` 开发依赖 |
+| # | 文件路径 | 对应任务 | 状态 | 修改内容 |
+|---|----------|----------|------|----------|
+| 1 | `server/src/services/instance-manager.ts` | 1.2 | ✅ | 引入 `K8sManager`，实现 K8s 实例完整生命周期（createK8sInstance 含失败回滚、start/stop/delete/syncStatus/getStats/getLogs） |
+| 2 | `server/src/types/instance.ts` | 1.2 + 增强 | ✅ | `InstanceMetadata` 补充 `pvcConfigName?`、`pvcWorkspaceName?`；`Instance` 添加 `deleted?`、`deletedAt?` 软删除字段 |
+| 3 | `server/src/services/instance-storage.ts` | 增强 | ✅ | 软删除机制：`deleteInstance` 改为标记删除，新增 `getDeletedInstances()`、`permanentDeleteInstance()`、`restoreInstance()`，查询方法过滤已删除实例 |
+| 4 | `server/src/middleware/instance-proxy.ts` | 1.5 | ✅ | 路径解析支持 `oc-` 前缀 K8s ID；K8s 实例使用 `K8sManager.getServiceProxyUrl()` + Bearer Token + `rejectUnauthorized: false` |
+| 5 | `server/src/services/instance-ws-proxy.ts` | 1.5 | ✅ | `extractInstanceIdFromPath` 支持 Docker/K8s；K8s 使用 `K8sManager.createProxyWebSocket()` 建立 WSS 连接 |
+| 6 | `server/src/routes/instances.ts` | 增强 | ✅ | 新增软删除 API 端点：`GET /deleted`、`POST /deleted/:id/restore`、`DELETE /deleted/:id` |
+| 7 | `server/package.json` | 1.1 | ✅ | 新增依赖 `@kubernetes/client-node`、`https-proxy-agent` |
+| 8 | `web/src/**` | 增强 | ✅ | 前端类型同步 `deleted/deletedAt`；`apiClient.ts` 新增 3 个软删除 API 方法；`InstanceSwitcher.tsx` 添加 `DeploymentIcon` Docker/K8s 类型图标 |
 
 ### 不需要修改的文件（R02 已完成，直接复用）
 
 | 文件 | 说明 |
 |------|------|
-| `server/src/services/instance-storage.ts` | 存储层已支持 `kubernetes` 类型，无需修改 |
 | `server/src/services/docker-manager.ts` | Docker 管理器独立运行，不受 K8s 影响 |
-| `server/src/routes/instances.ts` | 路由层已支持 `type: 'kubernetes'` 参数透传 |
-| `server/src/config/templates/openclaw.json` | 配置模板通用，Docker/K8s 共用 |
-| `web/src/**` | 前端已支持 `kubernetes` 类型实例展示，无需修改 |
+| `server/src/config/templates/openclaw.json` | 配置模板通用，Docker/K8s 共用（K8s 通过 ConfigMap 注入） |
 
 ---
 
@@ -681,9 +684,9 @@ Service 资源：名称为 `openclaw-{instanceId}`，selector 匹配 `app: openc
 | Kubernetes | — | 1.22+ | API Server Proxy 使用标准格式，无废弃风险 |
 | 状态存储 | JSON 文件 | 复用 R02 已实现的 `server/data/instances/` |
 | 镜像 | asdmimages.azurecr.io/openclaw/asdm-openclaw:latest | 复用 R02 Phase 0 构建的镜像 |
-| 配置模板 | config/templates/ | 复用 R02 的 `${ENV_VAR}` 环境变量注入机制 |
-| 实例代理 | WebSocket + HTTP 代理 | 复用 R02 的 `instance-ws-proxy.ts`（WS）+ `instance-proxy.ts`（HTTP） |
-| 前端管理界面 | React + Zustand | 复用 R02 Phase 3 的 InstanceManagerPage、InstanceSwitcher、SessionList 等组件 |
+| 配置模板 | config/templates/ | 复用 R02 的 `${ENV_VAR}` 环境变量注入机制；K8s 通过 ConfigMap + initContainer 注入 |
+| 实例代理 | WebSocket + HTTP 代理 | 复用 R02 的 `instance-ws-proxy.ts`（WS）+ `instance-proxy.ts`（HTTP），均已完成 K8s 支持 |
+| 前端管理界面 | React + Zustand | 复用 R02 Phase 3 组件，新增 `DeploymentIcon` 类型图标 + 软删除 API 支持 |
 
 ## 持久化机制总览
 
@@ -708,7 +711,9 @@ Service 资源：名称为 `openclaw-{instanceId}`，selector 匹配 `app: openc
 | 创建实例 | 创建数据目录 | 创建 PVC |
 | 启动实例 | 挂载卷到容器 | Pod 挂载 PVC |
 | 停止实例 | 数据保留 | PVC 保留 |
-| 删除实例 | 可选删除目录（`?removeData=true`） | 可选删除 PVC（`?removeData=true`） |
+| 删除实例 | 软删除记录 + 可选删除目录 | 软删除记录 + 可选删除 PVC（`?removeData=true`） |
+| 恢复实例 | 取消软删除标记 | 取消软删除标记（PVC 仍保留） |
+| 永久删除 | 物理移除记录 | 物理移除记录 + 可选删除 PVC |
 
 ---
 
@@ -744,3 +749,80 @@ Service 资源：名称为 `openclaw-{instanceId}`，selector 匹配 `app: openc
 | 健康检查工具缺失 | 使用 `node -e "fetch(...)"` 替代 curl |
 | 配置模板解析失败 | 使用正则 `${VAR}` 替换，确保生成的 JSON5 合法 |
 | 删除未清理数据 | 实现 `?removeData=true` 参数控制 PVC 删除 |
+
+---
+
+## Phase 1 实现详情
+
+### K8sManager 核心方法（已实现）
+
+| 分类 | 方法 | 说明 |
+|------|------|------|
+| **初始化** | `initialize()` | 测试 API Server 连通性 + 自动创建 namespace（含 403/404 处理） |
+| | `ensureNamespace()` | 幂等创建 namespace |
+| | `testConnection()` | 测试 K8s 连接 |
+| | `getClusterInfo()` | 获取集群信息（API Server、版本） |
+| **Pod 管理** | `createPod(config)` | 创建 OpenClaw Pod（含 ConfigMap + initContainer + 探针） |
+| | `deletePod(instanceId)` | 删除 Pod 及关联 ConfigMap |
+| | `getPodStatus(instanceId)` | 查询 Pod 状态（phase、ready、IP、containerStatus） |
+| | `listPods()` | 列出所有 OpenClaw Pod（labelSelector=app=openclaw） |
+| | `getPodLogs(instanceId, tailLines)` | 获取 Pod 容器日志 |
+| | `getPodStats(instanceId)` | 资源统计（优先 metrics-server，降级 limits） |
+| | `waitForPodReady(instanceId, timeout)` | 等待 Pod 就绪（最长 180s） |
+| | `getInstanceStatus(instanceId)` | Pod 状态 → InstanceStatus 映射 |
+| **Service 管理** | `createService(instanceId)` | 创建 ClusterIP Service |
+| | `deleteService(instanceId)` | 删除 Service |
+| **PVC 管理** | `createPVC(name, size)` | 创建 PVC |
+| | `deletePVC(name)` | 删除 PVC |
+| | `createInstancePVCs(instanceId)` | 批量创建 config + workspace PVC |
+| | `deleteInstancePVCs(instanceId, removeData)` | 按 removeData 参数决定是否删除 PVC |
+| **网络代理** | `getServiceProxyUrl(instanceId, path)` | HTTP 代理目标 URL（K8s API Server Service Proxy） |
+| | `getServiceProxyWsUrl(instanceId, wsPath)` | WebSocket 代理目标 URL（wss://） |
+| | `createProxyWebSocket(instanceId, wsPath)` | 创建到 K8s Pod 的 WSS 连接 |
+| | `getAuthToken()` | 获取 Bearer Token |
+| | `createHttpsAgent()` | HTTPS Agent（可跳过 TLS） |
+| | `createProxyAgent()` | WebSocket 代理 Agent（HttpsProxyAgent） |
+| **ConfigMap** | `createConfigMapFromTemplate(...)` | 渲染 openclaw.json 并创建 ConfigMap |
+| | `renderOpenclawConfig(envVars)` | 从模板渲染 openclaw.json（替换 `${VAR}`） |
+| | `getTemplateEnvVars(config?)` | 收集 19 个模板变量 + 动态变量 |
+
+### 实现与设计差异
+
+| 计划 | 实际实现 | 原因 |
+|------|---------|------|
+| 读取 YAML 模板文件渲染 | 程序化构建 Pod/Service 对象（TypeScript） | 更灵活，动态计算 CPU/内存比例、堆限制等，避免 YAML 模板变量替换的复杂性 |
+| 仅 openclaw.json 模板 | 实际仍读取 `config/templates/openclaw.json` | ConfigMap 注入使用模板渲染机制 |
+| 基本的 K8s 统计 | metrics-server 实时统计 + 降级方案 | 通过 `metrics.k8s.io/v1beta1` 获取 CPU/内存使用量，不可用时降级返回 limits |
+| 路由使用 `extractPortFromPath` | 改为 `extractInstanceIdFromPath` | 支持 Docker（纯数字端口）和 K8s（oc- 前缀 ID）两种格式 |
+| 硬删除实例记录 | 软删除（`deleted: true` + `deletedAt`） | 保留 PVC/Vol 位置信息，支持后续查询和恢复 |
+
+### 软删除机制（增强功能）
+
+删除实例时不再从 `instances.json` 物理移除记录，而是标记 `deleted: true` + `deletedAt` 时间戳，保留 PVC/Vol 位置信息。
+
+**API 端点**：
+
+| 端点 | 方法 | 说明 |
+|------|------|------|
+| `GET /api/instances/deleted` | GET | 查看已软删除实例（含 PVC/Vol 信息） |
+| `POST /api/instances/deleted/:id/restore` | POST | 恢复实例 |
+| `DELETE /api/instances/deleted/:id?removeData=true` | DELETE | 永久删除（物理移除记录 + 可选清除 PVC） |
+
+**前端支持**：
+- `apiClient.ts` 新增 `getDeletedInstances()`、`restoreInstance()`、`permanentDeleteInstance()`
+- `Instance` 类型同步 `deleted` / `deletedAt` 字段
+
+### 部署类型图标（增强功能）
+
+`InstanceSwitcher.tsx` 中添加了 `DeploymentIcon` 组件，区分 Docker 和 K8s 实例：
+
+- **Docker**：蓝色容器格栅图标 + `Docker` 标签
+- **K8s**：紫色三层六边形图标 + `K8s` 标签
+
+应用于触发按钮（左侧图标）和下拉列表项（图标 + 标签）。
+
+### Bug 修复
+
+| 问题 | 修复 |
+|------|------|
+| `ws://localhost:NaN/ws`（Docker 实例 WS 代理 NaN 端口） | `connectToGateway` 和 `instance-proxy` 中 Docker 分支优先使用 `instance.port` 而非 `parseInt(instanceId)` |

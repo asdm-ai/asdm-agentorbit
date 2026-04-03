@@ -11,14 +11,17 @@ import {
 } from '../types/instance.js';
 import { getInstanceStorage } from './instance-storage.js';
 import { getDockerManager } from './docker-manager.js';
+import { getK8sManager } from './k8s-manager.js';
 
 export class InstanceManager {
   private storage;
   private dockerManager;
+  private k8sManager;
 
   constructor() {
     this.storage = getInstanceStorage();
     this.dockerManager = getDockerManager();
+    this.k8sManager = getK8sManager();
   }
 
   /**
@@ -41,8 +44,8 @@ export class InstanceManager {
   async createInstance(request: CreateInstanceRequest): Promise<Instance> {
     // 生成唯一ID
     const id = this.generateInstanceId();
-    
-    // 分配端口
+
+    // 分配端口（Docker 使用，K8s 也分配一个占位）
     const port = await this.storage.getAvailablePort();
 
     // 生成认证 Token
@@ -55,7 +58,7 @@ export class InstanceManager {
       name: request.name,
       type: request.type,
       status: 'creating',
-      endpoint: `http://localhost:${port}`,
+      endpoint: request.type === 'kubernetes' ? `k8s://${id}` : `http://localhost:${port}`,
       port,
       token,
       createdAt: now,
@@ -92,9 +95,9 @@ export class InstanceManager {
         // 更新状态为 running
         await this.storage.updateInstanceStatus(id, 'running');
       } else if (request.type === 'kubernetes') {
-        // Kubernetes 集成将在 Phase 3 实现
-        // 目前仅保存实例记录，不实际创建 Pod
-        console.log('Kubernetes integration will be implemented in Phase 3');
+        // 创建 Kubernetes 实例
+        const k8sMeta = await this.createK8sInstance(id, token, request);
+        await this.storage.updateInstanceMetadata(id, k8sMeta);
       }
     } catch (error) {
       // 创建失败，更新状态为 error
@@ -108,6 +111,62 @@ export class InstanceManager {
     // 返回更新后的实例
     const updated = await this.storage.getInstanceById(id);
     return updated!;
+  }
+
+  /**
+   * 创建 K8s 实例（Pod + Service + PVC）
+   */
+  private async createK8sInstance(
+    instanceId: string,
+    token: string,
+    request: CreateInstanceRequest
+  ): Promise<InstanceMetadata> {
+    // 1. 创建 PVC
+    const { pvcConfigName, pvcWorkspaceName } = await this.k8sManager.createInstancePVCs(instanceId);
+
+    try {
+      // 2. 创建 Service
+      await this.k8sManager.createService(instanceId);
+
+      // 3. 创建 Pod
+      await this.k8sManager.createPod({
+        instanceId,
+        token,
+        image: request.image,
+        cpu: request.cpu,
+        memory: request.memory,
+      });
+
+      // 4. 等待 Pod 就绪
+      await this.k8sManager.waitForPodReady(instanceId, 180000);
+
+      // 更新状态为 running
+      await this.storage.updateInstanceStatus(instanceId, 'running');
+
+      return {
+        podName: this.k8sManager.getPodName(instanceId),
+        namespace: this.k8sManager['namespace'],
+        serviceName: this.k8sManager.getServiceName(instanceId),
+        pvcConfigName,
+        pvcWorkspaceName,
+        image: request.image,
+        cpu: request.cpu || '2',
+        memory: request.memory || '4Gi',
+      };
+    } catch (error) {
+      // 创建失败，清理已创建的资源
+      console.error(`[instance-manager] K8s instance creation failed, cleaning up: ${instanceId}`, error);
+      try {
+        await this.k8sManager.deletePod(instanceId);
+      } catch { /* ignore */ }
+      try {
+        await this.k8sManager.deleteService(instanceId);
+      } catch { /* ignore */ }
+      try {
+        await this.k8sManager.deleteInstancePVCs(instanceId, true);
+      } catch { /* ignore */ }
+      throw error;
+    }
   }
 
   /**
@@ -135,13 +194,27 @@ export class InstanceManager {
         // 等待容器健康
         await this.dockerManager.waitForHealthy(instance.metadata.containerId);
 
+        // 额外检查：确保 Gateway 服务真正可用（通过代理端口检查）
+        await this.waitForGatewayReady(instance.metadata.containerId, instance.port);
+
         // 更新状态为 running
         await this.storage.updateInstanceStatus(id, 'running');
       } else if (instance.type === 'kubernetes') {
-        // Kubernetes 集成将在 Phase 3 实现
+        // K8s 启动：重新创建 Pod（Service 和 PVC 保留）
         await this.storage.updateInstanceStatus(id, 'creating');
-        // 模拟启动过程
-        await new Promise(resolve => setTimeout(resolve, 1000));
+
+        // 重新创建 Pod
+        await this.k8sManager.createPod({
+          instanceId: id,
+          token: instance.token,
+          image: instance.metadata.image,
+          cpu: instance.metadata.cpu,
+          memory: instance.metadata.memory,
+        });
+
+        // 等待 Pod 就绪
+        await this.k8sManager.waitForPodReady(id, 180000);
+
         await this.storage.updateInstanceStatus(id, 'running');
       }
     } catch (error) {
@@ -177,9 +250,8 @@ export class InstanceManager {
         // 停止 Docker 容器
         await this.dockerManager.stopContainer(instance.metadata.containerId);
       } else if (instance.type === 'kubernetes') {
-        // Kubernetes 集成将在 Phase 3 实现
-        // 模拟停止过程
-        await new Promise(resolve => setTimeout(resolve, 500));
+        // K8s 停止：删除 Pod（保留 Service 和 PVC）
+        await this.k8sManager.deletePod(id);
       }
 
       // 更新状态
@@ -199,12 +271,15 @@ export class InstanceManager {
   }
 
   /**
-   * 删除实例
+   * 删除实例（软删除：标记 deleted，保留记录以便后续查 PVC/Vol）
    */
   async deleteInstance(id: string, removeData: boolean = false): Promise<void> {
-    const instance = await this.storage.getInstanceById(id);
+    const instance = await this.storage.getInstanceById(id, true);
     if (!instance) {
       throw new Error(`Instance with ID ${id} not found`);
+    }
+    if (instance.deleted) {
+      throw new Error(`Instance ${id} has already been deleted`);
     }
 
     try {
@@ -215,22 +290,67 @@ export class InstanceManager {
           removeData
         );
       } else if (instance.type === 'kubernetes') {
-        // Kubernetes 集成将在 Phase 3 实现
-        // 模拟删除过程
-        await new Promise(resolve => setTimeout(resolve, 500));
+        // K8s 删除：删除 Pod + Service，按 removeData 决定是否删除 PVC
+        await this.k8sManager.deletePod(id);
+        await this.k8sManager.deleteService(id);
+        await this.k8sManager.deleteInstancePVCs(id, removeData);
       }
 
-      // 从存储中删除实例记录
+      // 软删除：标记 deleted + deletedAt，保留记录
       await this.storage.deleteInstance(id);
     } catch (error) {
-      // 即使容器删除失败，也尝试从存储中移除记录
+      // 即使底层资源删除失败，也标记为已删除
       try {
         await this.storage.deleteInstance(id);
       } catch (storageError) {
-        console.error('Failed to delete instance from storage:', storageError);
+        console.error('Failed to soft-delete instance from storage:', storageError);
       }
       throw error;
     }
+  }
+
+  /**
+   * 获取已软删除的实例列表
+   */
+  async getDeletedInstances(): Promise<Instance[]> {
+    return await this.storage.getDeletedInstances();
+  }
+
+  /**
+   * 永久删除已软删除的实例（物理移除记录）
+   */
+  async permanentDeleteInstance(id: string, removeData: boolean = false): Promise<void> {
+    const instance = await this.storage.getInstanceById(id, true);
+    if (!instance) {
+      throw new Error(`Instance with ID ${id} not found`);
+    }
+    if (!instance.deleted) {
+      throw new Error(`Instance ${id} is not in deleted state`);
+    }
+
+    // 如果之前删除时未清除数据，这里可以再次清除
+    if (removeData && instance.type === 'kubernetes') {
+      await this.k8sManager.deleteInstancePVCs(id, true);
+    }
+
+    await this.storage.permanentDeleteInstance(id);
+  }
+
+  /**
+   * 恢复已软删除的实例
+   */
+  async restoreInstance(id: string): Promise<Instance> {
+    const instance = await this.storage.getInstanceById(id, true);
+    if (!instance) {
+      throw new Error(`Instance with ID ${id} not found`);
+    }
+    if (!instance.deleted) {
+      throw new Error(`Instance ${id} is not in deleted state`);
+    }
+
+    await this.storage.restoreInstance(id);
+    const restored = await this.storage.getInstanceById(id);
+    return restored!;
   }
 
   /**
@@ -340,7 +460,49 @@ export class InstanceManager {
       };
     }
 
+    if (instance.type === 'kubernetes') {
+      const stats = await this.k8sManager.getPodStats(id);
+      if (!stats) return null;
+      return stats;
+    }
+
     return null;
+  }
+
+  /**
+   * 等待 Gateway 服务就绪（通过健康检查端点）
+   */
+  private async waitForGatewayReady(containerId: string, port: number, timeout: number = 60000): Promise<void> {
+    const startTime = Date.now();
+    const healthUrl = `http://127.0.0.1:${port}/healthz`;
+
+    while (Date.now() - startTime < timeout) {
+      try {
+        // 使用 fetch 检查 Gateway 健康端点（使用 AbortController 实现超时）
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
+        
+        const response = await fetch(healthUrl, {
+          method: 'GET',
+          signal: controller.signal,
+        });
+        
+        clearTimeout(timeoutId);
+
+        if (response.ok) {
+          console.log(`[instance-manager] Gateway health check passed for container ${containerId}`);
+          return;
+        }
+      } catch (error) {
+        // 连接失败，继续重试
+        console.log(`[instance-manager] Gateway health check failed for container ${containerId}: ${error}`);
+      }
+
+      // 等待 2 秒后重试
+      await new Promise(resolve => setTimeout(resolve, 2000));
+    }
+
+    throw new Error(`Gateway health check timeout for container ${containerId}`);
   }
 
   /**
@@ -359,11 +521,15 @@ export class InstanceManager {
       );
     }
 
+    if (instance.type === 'kubernetes') {
+      return await this.k8sManager.getPodLogs(id, tail);
+    }
+
     return 'Logs not available for this instance type';
   }
 
   /**
-   * 同步实例状态（从 Docker 同步到存储）
+   * 同步实例状态（从 Docker/K8s 同步到存储）
    */
   async syncInstanceStatus(id: string): Promise<Instance> {
     const instance = await this.storage.getInstanceById(id);
@@ -402,10 +568,38 @@ export class InstanceManager {
           error: 'Container not found'
         });
       }
+    } else if (instance.type === 'kubernetes') {
+      // K8s 实例状态同步
+      const k8sStatus = await this.k8sManager.getPodStatus(id);
+      if (k8sStatus) {
+        const newStatus = await this.k8sManager.getInstanceStatus(id);
+        if (newStatus !== instance.status) {
+          await this.storage.updateInstanceStatus(id, newStatus);
+        }
+      } else {
+        // Pod 不存在，标记为 stopped
+        if (instance.status === 'running' || instance.status === 'creating') {
+          await this.storage.updateInstanceStatus(id, 'stopped');
+        }
+      }
     }
 
     const updated = await this.storage.getInstanceById(id);
     return updated!;
+  }
+
+  /**
+   * 同步所有实例状态
+   */
+  async syncAllInstanceStatus(): Promise<void> {
+    const instances = await this.storage.getAllInstances();
+    for (const instance of instances) {
+      try {
+        await this.syncInstanceStatus(instance.id);
+      } catch (error) {
+        console.error(`[instance-manager] Failed to sync status for instance ${instance.id}:`, error);
+      }
+    }
   }
 }
 

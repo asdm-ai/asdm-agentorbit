@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: openclaw-${instanceId}
+  namespace: ${namespace}
+  labels:
+    app: openclaw
+    instance: ${instanceId}
+spec:
+  selector:
+    app: openclaw
+    instance: ${instanceId}
+  ports:
+    - port: 18789
+      targetPort: 18789
+      protocol: TCP
+      name: gateway

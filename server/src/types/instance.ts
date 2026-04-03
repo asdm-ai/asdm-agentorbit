@@ -15,6 +15,8 @@ export interface InstanceMetadata {
   podName?: string;
   namespace?: string;
   serviceName?: string;
+  pvcConfigName?: string;
+  pvcWorkspaceName?: string;
   cpu?: string;
   memory?: string;
   [key: string]: any;
@@ -32,6 +34,10 @@ export interface Instance {
   createdAt: string;
   updatedAt: string;
   metadata: InstanceMetadata;
+  /** 软删除标记 */
+  deleted?: boolean;
+  /** 软删除时间 */
+  deletedAt?: string;
 }
 
 // 创建实例请求

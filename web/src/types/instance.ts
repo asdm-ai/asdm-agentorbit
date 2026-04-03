@@ -28,6 +28,10 @@ export interface Instance {
   createdAt: string;
   updatedAt: string;
   metadata: InstanceMetadata;
+  /** 软删除标记 */
+  deleted?: boolean;
+  /** 软删除时间 */
+  deletedAt?: string;
 }
 
 export interface CreateInstanceRequest {

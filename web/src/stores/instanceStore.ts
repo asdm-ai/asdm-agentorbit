@@ -116,12 +116,12 @@ export const useInstanceStore = create<InstanceState>()(
           });
         },
 
-        // 移除实例
+        // 移除实例（软删除：标记 deleted，保留记录用于后续查看 PVC/Vol）
         removeInstance: (instanceId) => {
           set((state) => {
             const instances = state.instances.filter((i) => i.id !== instanceId);
             const wasCurrent = state.currentInstanceId === instanceId;
-            
+
             return {
               instances,
               currentInstance: wasCurrent ? null : state.currentInstance,

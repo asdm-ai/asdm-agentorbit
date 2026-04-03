@@ -461,10 +461,48 @@ export class ApiClient {
   }
 
   /**
-   * 删除实例
+   * 删除实例（软删除）
    */
   async deleteInstance(id: string, removeData = false): Promise<void> {
     const url = `${this.baseUrl}/api/instances/${id}?removeData=${removeData}`;
+    const response = await fetch(url, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+    });
+    await this.handleResponse<{ success: true }>(response);
+  }
+
+  /**
+   * 获取已软删除的实例列表
+   */
+  async getDeletedInstances(): Promise<Instance[]> {
+    const url = `${this.baseUrl}/api/instances/deleted`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const result = await this.handleResponse<{ success: true; data: Instance[] }>(response);
+    return result.data;
+  }
+
+  /**
+   * 恢复已软删除的实例
+   */
+  async restoreInstance(id: string): Promise<Instance> {
+    const url = `${this.baseUrl}/api/instances/deleted/${id}/restore`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: this.getHeaders(),
+    });
+    const result = await this.handleResponse<{ success: true; data: Instance }>(response);
+    return result.data;
+  }
+
+  /**
+   * 永久删除已软删除的实例
+   */
+  async permanentDeleteInstance(id: string, removeData = false): Promise<void> {
+    const url = `${this.baseUrl}/api/instances/deleted/${id}?removeData=${removeData}`;
     const response = await fetch(url, {
       method: 'DELETE',
       headers: this.getHeaders(),

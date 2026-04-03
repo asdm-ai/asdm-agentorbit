@@ -10,13 +10,13 @@ const router = express.Router();
 
 /**
  * GET /api/instances
- * 获取所有实例列表
+ * 获取所有实例列表（不含已软删除的）
  */
 router.get('/', async (_req: Request, res: Response<ApiResponse<Instance[]>>) => {
   try {
     const manager = getInstanceManager();
     const instances = await manager.getAllInstances();
-    
+
     res.json({
       success: true,
       data: instances
@@ -26,6 +26,28 @@ router.get('/', async (_req: Request, res: Response<ApiResponse<Instance[]>>) =>
     res.status(500).json({
       success: false,
       error: 'Failed to get instances'
+    });
+  }
+});
+
+/**
+ * GET /api/instances/deleted
+ * 获取已软删除的实例列表
+ */
+router.get('/deleted', async (_req: Request, res: Response<ApiResponse<Instance[]>>) => {
+  try {
+    const manager = getInstanceManager();
+    const instances = await manager.getDeletedInstances();
+
+    res.json({
+      success: true,
+      data: instances
+    });
+  } catch (error) {
+    console.error('Failed to get deleted instances:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to get deleted instances'
     });
   }
 });
@@ -258,16 +280,16 @@ router.post('/:id/stop', async (req: Request<{ id: string }>, res: Response<ApiR
 
 /**
  * DELETE /api/instances/:id
- * 删除实例
+ * 删除实例（软删除，保留记录）
  */
 router.delete('/:id', async (req: Request<{ id: string }>, res: Response<ApiResponse<void>>) => {
   try {
     const { id } = req.params;
     const removeData = req.query.removeData === 'true';
-    
+
     const manager = getInstanceManager();
     await manager.deleteInstance(id, removeData);
-    
+
     res.json({
       success: true
     });
@@ -276,6 +298,53 @@ router.delete('/:id', async (req: Request<{ id: string }>, res: Response<ApiResp
     res.status(500).json({
       success: false,
       error: error.message || 'Failed to delete instance'
+    });
+  }
+});
+
+/**
+ * POST /api/instances/deleted/:id/restore
+ * 恢复已软删除的实例
+ */
+router.post('/deleted/:id/restore', async (req: Request<{ id: string }>, res: Response<ApiResponse<Instance>>) => {
+  try {
+    const { id } = req.params;
+    const manager = getInstanceManager();
+    const instance = await manager.restoreInstance(id);
+
+    res.json({
+      success: true,
+      data: instance
+    });
+  } catch (error: any) {
+    console.error('Failed to restore instance:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to restore instance'
+    });
+  }
+});
+
+/**
+ * DELETE /api/instances/deleted/:id
+ * 永久删除已软删除的实例（物理移除记录）
+ */
+router.delete('/deleted/:id', async (req: Request<{ id: string }>, res: Response<ApiResponse<void>>) => {
+  try {
+    const { id } = req.params;
+    const removeData = req.query.removeData === 'true';
+
+    const manager = getInstanceManager();
+    await manager.permanentDeleteInstance(id, removeData);
+
+    res.json({
+      success: true
+    });
+  } catch (error: any) {
+    console.error('Failed to permanently delete instance:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to permanently delete instance'
     });
   }
 });

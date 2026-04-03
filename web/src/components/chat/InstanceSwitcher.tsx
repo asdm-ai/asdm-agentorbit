@@ -5,6 +5,32 @@ import { ChevronDownIcon, BoxCubeIcon, LoaderIcon, RefreshIcon, PlusIcon } from 
 import { CreateInstanceDialog } from '../instance/CreateInstanceDialog';
 import { getMainApiClient } from '../../services/apiClient';
 
+// 部署类型图标组件
+const DeploymentIcon: React.FC<{ type: DeploymentType; className?: string }> = ({ type, className = 'w-4 h-4' }) => {
+  if (type === 'kubernetes') {
+    return (
+      <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 2L2 7l10 5 10-5-10-5z" />
+        <path d="M2 17l10 5 10-5" />
+        <path d="M2 12l10 5 10-5" />
+      </svg>
+    );
+  }
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="2" width="8" height="8" rx="1" />
+      <rect x="14" y="2" width="8" height="8" rx="1" />
+      <rect x="2" y="14" width="8" height="8" rx="1" />
+      <path d="M14 14h3v3h-3z M18 18h3v3h-3z" />
+    </svg>
+  );
+};
+
+const typeConfig: Record<DeploymentType, { label: string; color: string }> = {
+  docker: { label: 'Docker', color: 'text-sky-500 dark:text-sky-400' },
+  kubernetes: { label: 'K8s', color: 'text-indigo-500 dark:text-indigo-400' },
+};
+
 // 状态配置
 const statusConfig: Record<InstanceStatus, { label: string; color: string; bgColor: string; dotColor: string }> = {
   running: { 
@@ -150,7 +176,7 @@ export const InstanceSwitcher: React.FC<InstanceSwitcherProps> = ({ onSwitch }) 
           </>
         ) : currentInstance ? (
           <>
-            <BoxCubeIcon className="w-4 h-4 text-brand-500" />
+            <DeploymentIcon type={currentInstance.type} className={`w-4 h-4 ${typeConfig[currentInstance.type].color}`} />
             <span className="max-w-[120px] truncate text-gray-900 dark:text-white">
               {currentInstance.name}
             </span>
@@ -236,7 +262,7 @@ export const InstanceSwitcher: React.FC<InstanceSwitcherProps> = ({ onSwitch }) 
                       {instance.status === 'creating' ? (
                         <LoaderIcon className="w-4 h-4 animate-spin text-brand-500" />
                       ) : (
-                        <BoxCubeIcon className={`w-4 h-4 ${isRunning ? 'text-brand-500' : 'text-gray-400'}`} />
+                        <DeploymentIcon type={instance.type} className={`w-4 h-4 ${isRunning ? typeConfig[instance.type].color : 'text-gray-400'}`} />
                       )}
                     </div>
 
@@ -245,6 +271,9 @@ export const InstanceSwitcher: React.FC<InstanceSwitcherProps> = ({ onSwitch }) 
                       <div className="flex items-center gap-2">
                         <span className={`text-sm font-medium truncate ${isCurrent ? 'text-brand-700 dark:text-brand-400' : 'text-gray-900 dark:text-white'}`}>
                           {instance.name}
+                        </span>
+                        <span className={`text-xs px-1.5 py-0.5 rounded ${typeConfig[instance.type].color} bg-gray-100 dark:bg-gray-700/50`}>
+                          {typeConfig[instance.type].label}
                         </span>
                         {isCurrent && (
                           <span className="text-xs px-1.5 py-0.5 bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-400">

@@ -103,6 +103,7 @@ export * from './gateway-tool-events.js';
 export * from './instance-storage.js';
 export * from './instance-manager.js';
 export * from './docker-manager.js';
+export * from './k8s-manager.js';
 
 export type {
   AgentRunnerOptions,

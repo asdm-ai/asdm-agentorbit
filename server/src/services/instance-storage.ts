@@ -41,19 +41,27 @@ export class InstanceStorage {
   }
 
   /**
-   * 读取所有实例
+   * 读取所有实例（不含已软删除的）
    */
   async getAllInstances(): Promise<Instance[]> {
     const data = await this.readData();
-    return data.instances;
+    return data.instances.filter(inst => !inst.deleted);
   }
 
   /**
-   * 根据ID获取实例
+   * 读取所有已软删除的实例
    */
-  async getInstanceById(id: string): Promise<Instance | null> {
-    const instances = await this.getAllInstances();
-    return instances.find(inst => inst.id === id) || null;
+  async getDeletedInstances(): Promise<Instance[]> {
+    const data = await this.readData();
+    return data.instances.filter(inst => inst.deleted);
+  }
+
+  /**
+   * 根据ID获取实例（包含已软删除的）
+   */
+  async getInstanceById(id: string, includeDeleted: boolean = false): Promise<Instance | null> {
+    const data = await this.readData();
+    return data.instances.find(inst => inst.id === id && (includeDeleted || !inst.deleted)) || null;
   }
 
   /**
@@ -109,9 +117,19 @@ export class InstanceStorage {
   }
 
   /**
-   * 删除实例
+   * 软删除实例（标记 deleted + deletedAt，保留 PVC/Vol 位置信息）
    */
   async deleteInstance(id: string): Promise<void> {
+    await this.updateInstance(id, {
+      deleted: true,
+      deletedAt: new Date().toISOString(),
+    } as Partial<Instance>);
+  }
+
+  /**
+   * 永久删除实例（从数组中物理移除）
+   */
+  async permanentDeleteInstance(id: string): Promise<void> {
     const data = await this.readData();
     const index = data.instances.findIndex(inst => inst.id === id);
 
@@ -121,6 +139,16 @@ export class InstanceStorage {
 
     data.instances.splice(index, 1);
     await this.writeData(data);
+  }
+
+  /**
+   * 恢复已软删除的实例
+   */
+  async restoreInstance(id: string): Promise<void> {
+    await this.updateInstance(id, {
+      deleted: false,
+      deletedAt: undefined,
+    } as Partial<Instance>);
   }
 
   /**
@@ -156,12 +184,12 @@ export class InstanceStorage {
   }
 
   /**
-   * 检查端口是否被占用
+   * 检查端口是否被占用（也检查已软删除的实例以避免端口冲突）
    */
   async isPortInUse(port: number, excludeId?: string): Promise<boolean> {
-    const instances = await this.getAllInstances();
-    return instances.some(
-      inst => inst.port === port && inst.id !== excludeId && inst.status !== 'terminated'
+    const data = await this.readData();
+    return data.instances.some(
+      inst => inst.port === port && inst.id !== excludeId && inst.status !== 'terminated' && !inst.deleted
     );
   }
 
