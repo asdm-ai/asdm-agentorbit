@@ -374,8 +374,8 @@ Codex CLI 本身不原生支持 ACP，通过社区项目 [codex-acp](https://git
 | 错误详情展示 | error 状态实例显示错误信息 | ✅ 已完成 |
 | 默认实例管理 | 设置/获取默认实例 | ✅ 已完成 |
 | 创建进度提示 | 创建过程中页面进度条（creating → 启动中 → 创建完成） | ✅ 已完成 |
-| 多 Agent 镜像选择 | 创建实例时选择 ACP 兼容镜像（预设列表 + 自定义输入） | ⏳ R04 待实现 |
-| 镜像类型标识 | 实例卡片显示使用的 Agent 类型（OpenClaw/Codex/Claude/Gemini/Custom） | ⏳ R04 待实现 |
+| 多 Agent 镜像选择 | 创建实例时选择 ACP 兼容镜像（预设列表 + 自定义输入） | ⏳ 待实现 |
+| 镜像类型标识 | 实例卡片显示使用的 Agent 类型（OpenClaw/Codex/Claude/Gemini/Custom） | ⏳ 待实现 |
 
 #### 4.1.3 配置管理 (Settings)
 
@@ -419,7 +419,7 @@ Codex CLI 本身不原生支持 ACP，通过社区项目 [codex-acp](https://git
 | HTTP 代理 | instance-proxy，转发请求到容器 Agent | ✅ 已完成 |
 | Gateway 协议透传 | req/res/evt 帧格式直接透传，JSON-RPC 2.0 向后兼容 | ✅ 已完成 |
 | Docker 实例路由 | 基于 `localhost:{port}` 转发到 Docker 容器 | ✅ 已完成 |
-| K8s 实例路由 | 基于 `oc-{instanceId}` 前缀通过 K8s API Server Proxy 转发 | ✅ 已完成 (R03) |
+| K8s 实例路由 | 基于 `oc-{instanceId}` 前缀通过 K8s API Server Proxy 转发 | ✅ 已完成 |
 | ACP 协议透传 | 透明转发 ACP JSON-RPC 消息，协议无关的代理设计 | ✅ 已完成（架构层面） |
 
 #### 4.2.3 Agent 集成
@@ -432,23 +432,23 @@ Codex CLI 本身不原生支持 ACP，通过社区项目 [codex-acp](https://git
 | OpenClaw 工具事件订阅 | 自动注册为工具事件接收者（tool-events capability） | ✅ 已完成 |
 | OpenClaw 入站元数据清洗 | 清洗 OpenClaw 注入的 Conversation info/Sender info | ✅ 已完成 |
 | 认证系统 | Token/Password/Trusted-Proxy 三种认证模式 | ✅ 已完成 |
-| ACP 通用接口适配 | 统一的 Agent 初始化/会话/消息接口，屏蔽不同 Agent 的协议差异 | ⏳ R04 待实现 |
-| Agent 能力探测 | 运行时探测实例 Agent 支持的能力（工具调用、文件操作、模型列表等） | ⏳ R04 待实现 |
+| ACP 通用接口适配 | 统一的 Agent 初始化/会话/消息接口，屏蔽不同 Agent 的协议差异 | ⏳ 待实现 |
+| Agent 能力探测 | 运行时探测实例 Agent 支持的能力（工具调用、文件操作、模型列表等） | ⏳ 待实现 |
 
 #### 4.2.4 容器编排层
 
 | 特性 | 说明 | 实现状态 |
 |------|------|----------|
-| Docker 客户端封装 | dockerode，镜像管理、容器生命周期、健康检查、日志获取、资源统计 | ✅ 已完成 (R02) |
-| Docker 实例生命周期 | 创建/启动/停止/删除，状态自动同步，健康检查 120s | ✅ 已完成 (R02) |
-| Docker 持久化 | 宿主机目录挂载（config + workspace），removeData 参数控制 | ✅ 已完成 (R02) |
-| Docker 资源配置 | 2 CPU / 4Gi 内存默认规格，环境变量注入 | ✅ 已完成 (R02) |
-| Docker 自定义镜像 | 创建实例时使用用户指定的 Docker 镜像 | ⏳ R04 待实现 |
-| K8s 客户端封装 | @kubernetes/client-node，Pod/Service/PVC CRUD、日志、状态查询、metrics-server 统计 | ✅ 已完成 (R03 P1) |
-| K8s 实例生命周期 | 创建/启动/停止/删除，Pod 状态同步，超时 180s，失败回滚 | ✅ 已完成 (R03 P1) |
-| K8s 持久化 | PVC（managed-csi），ConfigMap 配置注入，initContainer 权限处理 | ✅ 已完成 (R03 P1) |
-| K8s 网络通信 | K8s API Server Proxy（WebSocket + HTTP），kubeconfig 认证，TLS 跳过 | ✅ 已完成 (R03 P1) |
-| 软删除机制 | 删除实例标记 `deleted: true`，支持恢复、永久删除、已删除实例查询 | ✅ 已完成 (R03) |
+| Docker 客户端封装 | dockerode，镜像管理、容器生命周期、健康检查、日志获取、资源统计 | ✅ 已完成 |
+| Docker 实例生命周期 | 创建/启动/停止/删除，状态自动同步，健康检查 120s | ✅ 已完成 |
+| Docker 持久化 | 宿主机目录挂载（config + workspace），removeData 参数控制 | ✅ 已完成 |
+| Docker 资源配置 | 2 CPU / 4Gi 内存默认规格，环境变量注入 | ✅ 已完成 |
+| Docker 自定义镜像 | 创建实例时使用用户指定的 Docker 镜像 | ⏳ 待实现 |
+| K8s 客户端封装 | @kubernetes/client-node，Pod/Service/PVC CRUD、日志、状态查询、metrics-server 统计 | ✅ 已完成 |
+| K8s 实例生命周期 | 创建/启动/停止/删除，Pod 状态同步，超时 180s，失败回滚 | ✅ 已完成 |
+| K8s 持久化 | PVC（managed-csi），ConfigMap 配置注入，initContainer 权限处理 | ✅ 已完成 |
+| K8s 网络通信 | K8s API Server Proxy（WebSocket + HTTP），kubeconfig 认证，TLS 跳过 | ✅ 已完成 |
+| 软删除机制 | 删除实例标记 `deleted: true`，支持恢复、永久删除、已删除实例查询 | ✅ 已完成 |
 
 #### 4.2.5 存储层
 
@@ -473,20 +473,20 @@ Codex CLI 本身不原生支持 ACP，通过社区项目 [codex-acp](https://git
 
 | 特性 | 说明 | 实现状态 |
 |------|------|----------|
-| OpenClaw Docker 镜像 | 多阶段构建，Node.js 24 + pnpm，非 root 用户运行 | ✅ 已完成 (R02 P0) |
-| 镜像仓库 | Azure ACR (`asdmimages.azurecr.io/openclaw/asdm-openclaw`)，多标签推送 | ✅ 已完成 (R02 P0) |
-| 容器健康检查 | `/healthz` + `/readyz`，node fetch 实现（容器内无 curl） | ✅ 已完成 (R02 P2) |
-| 容器资源配置 | 2 CPU / 4Gi 内存，node 用户，unless-stopped 重启策略 | ✅ 已完成 (R02 P2) |
+| OpenClaw Docker 镜像 | 多阶段构建，Node.js 24 + pnpm，非 root 用户运行 | ✅ 已完成 |
+| 镜像仓库 | Azure ACR (`asdmimages.azurecr.io/openclaw/asdm-openclaw`)，多标签推送 | ✅ 已完成 |
+| 容器健康检查 | `/healthz` + `/readyz`，node fetch 实现（容器内无 curl） | ✅ 已完成 |
+| 容器资源配置 | 2 CPU / 4Gi 内存，node 用户，unless-stopped 重启策略 | ✅ 已完成 |
 
 #### 4.3.2 Kubernetes 集成
 
 | 特性 | 说明 | 实现状态 |
 |------|------|----------|
 | K8s 测试集群 | Azure AKS，v1.33.7，2 节点，Southeast Asia | ✅ 环境就绪 |
-| Pod 部署清单模板 | 程序化构建（TypeScript）+ YAML 参考，含 ConfigMap + initContainer + 探针 | ✅ 已完成 (R03 P1) |
-| ClusterIP Service | 仅集群内访问，通过 API Server Proxy 对外暴露 | ✅ 已完成 (R03 P1) |
-| PVC 持久化 | managed-csi StorageClass，config 1Gi + workspace 10Gi，initContainer 权限处理 | ✅ 已完成 (R03 P1) |
-| imagePullSecrets | 私有 Registry 镜像拉取权限（regcred Secret） | ✅ 已完成 (R03 P1) |
+| Pod 部署清单模板 | 程序化构建（TypeScript）+ YAML 参考，含 ConfigMap + initContainer + 探针 | ✅ 已完成 |
+| ClusterIP Service | 仅集群内访问，通过 API Server Proxy 对外暴露 | ✅ 已完成 |
+| PVC 持久化 | managed-csi StorageClass，config 1Gi + workspace 10Gi，initContainer 权限处理 | ✅ 已完成 |
+| imagePullSecrets | 私有 Registry 镜像拉取权限（regcred Secret） | ✅ 已完成 |
 
 #### 4.3.3 前端工程化
 
@@ -502,12 +502,12 @@ Codex CLI 本身不原生支持 ACP，通过社区项目 [codex-acp](https://git
 | 特性 | 说明 | 实现状态 |
 |------|------|----------|
 | 单元测试 | Jest + TypeScript，覆盖核心服务（Agent Runner、Auth、WebSocket、HTTP 客户端） | ✅ 已完成 |
-| Docker 集成测试 | 31/31 自动化测试通过（API 契约 + Docker 深度 + Gateway 集成） | ✅ 已完成 (R02) |
-| 连接集成测试 | 36/36 测试通过（RPC 协议 10 + 会话隔离 15 + 重连恢复 11） | ✅ 已完成 (R02) |
-| K8s 单元测试 | mock K8s API，覆盖 K8sManager 各方法 | ⏳ R03 Phase 2 |
-| K8s 集成测试 | AKS 集群端到端测试，10 步生命周期验证 | ⏳ R03 Phase 2 |
-| K8s Gateway 通信测试 | WebSocket 端到端通信验证 | ⏳ R03 待实现 |
-| 多 Agent 镜像测试 | 使用不同 ACP 兼容镜像创建实例的端到端测试 | ⏳ R04 待实现 |
+| Docker 集成测试 | 31/31 自动化测试通过（API 契约 + Docker 深度 + Gateway 集成） | ✅ 已完成 |
+| 连接集成测试 | 36/36 测试通过（RPC 协议 10 + 会话隔离 15 + 重连恢复 11） | ✅ 已完成 |
+| K8s 单元测试 | mock K8s API，覆盖 K8sManager 各方法 | ⏳ 待实现 |
+| K8s 集成测试 | AKS 集群端到端测试，10 步生命周期验证 | ⏳ 待实现 |
+| K8s Gateway 通信测试 | WebSocket 端到端通信验证 | ⏳ 待实现 |
+| 多 Agent 镜像测试 | 使用不同 ACP 兼容镜像创建实例的端到端测试 | ⏳ 待实现 |
 
 ---
 
