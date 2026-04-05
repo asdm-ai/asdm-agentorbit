@@ -1,0 +1,312 @@
+================================================================================
+                     ASDM COMMERCIAL LICENSE
+                         For ASDM AgentOrbit
+================================================================================
+
+Version 1.0, April 5, 2026
+
+Copyright (C) 2026 ASDM. All rights reserved.
+https://asdm.ai
+
+================================================================================
+
+1. INTRODUCTION
+================================================================================
+
+This Commercial License ("License") is an alternative to the GNU Affero General
+Public License v3.0 (AGPL-3.0) for the ASDM AgentOrbit software ("Software").
+By obtaining this License, you agree to the terms and conditions set forth below.
+
+This License is offered to organizations that:
+- Require usage rights beyond AGPL-3.0's copyleft requirements
+- Prefer not to be subject to source code disclosure obligations for network services
+- Need official support and indemnification protection
+
+================================================================================
+2. GRANT OF LICENSE
+================================================================================
+
+Subject to payment of applicable fees and compliance with this License, ASDM
+hereby grants you a non-exclusive, non-transferable, worldwide license to use,
+modify, and distribute the Software as follows:
+
+  (a) USAGE: You may install and use the Software on any number of servers or
+      devices within your Organization, without restrictions on user count.
+
+  (b) MODIFICATION: You may modify the Software for your internal use.
+      Modified versions remain subject to this License.
+
+  (c) DISTRIBUTION: You may distribute unmodified or modified copies of the
+      Software to third parties, provided that each recipient either:
+        (i) operates under AGPL-3.0, or
+        (ii) obtains their own Commercial License from ASDM.
+
+  (d) INTEGRATION: You may integrate the Software with other software and
+      products, including proprietary and closed-source systems.
+
+================================================================================
+3. COMMERCIAL LICENSE BENEFITS
+================================================================================
+
+Under this Commercial License, you receive:
+
+  - No source code disclosure requirements for network services
+  - No restrictions on usage, modification, or distribution
+  - Official email support during the license term
+  - Indemnification against intellectual property claims related to the Software
+  - No AGPL-3.0 copyleft obligations for internal deployments
+  - Priority bug fixes and security updates
+  - Access to commercial-only features and plugins (if available)
+
+================================================================================
+4. FEES AND PAYMENT
+================================================================================
+
+  (a) Licensing fees are based on organization size and deployment scale.
+      Current pricing is available at https://asdm.ai/agentorbit
+
+  (b) Fees are payable annually in advance unless otherwise agreed in writing.
+
+  (c) Late payments may result in suspension of license benefits and support.
+
+================================================================================
+5. RESTRICTIONS
+================================================================================
+
+  (a) You may not remove, alter, or obscure any copyright notices, trademarks,
+      or other proprietary rights notices in the Software.
+
+  (b) You may not use ASDM's name, trademarks, service marks, or logos without
+      prior written permission, except as required for reasonable attribution.
+
+  (c) This License does not grant you any rights to ASDM's patents, except
+      as expressly necessary for permitted use of the Software.
+
+  (d) You may not sublicense, rent, lease, lend, or transfer this License or
+      the Software to any third party without prior written consent from ASDM.
+
+================================================================================
+6. INTELLECTUAL PROPERTY AND OWNERSHIP
+================================================================================
+
+  (a) All right, title, and interest in and to the Software, including all
+      intellectual property rights therein, remain with ASDM.
+
+  (b) Modifications made by you are owned by you, but such modifications are
+      subject to this License when distributed.
+
+  (c) ASDM retains all rights not expressly granted in this License.
+
+================================================================================
+7. DISCLAIMER OF WARRANTY
+================================================================================
+
+THE SOFTWARE IS PROVIDED "AS IS" WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL ASDM
+BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF
+THE SOFTWARE.
+
+================================================================================
+8. LIMITATION OF LIABILITY
+================================================================================
+
+IN NO EVENT SHALL ASDM BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL,
+CONSEQUENTIAL, OR PUNITIVE DAMAGES ARISING OUT OF OR RELATED TO THIS LICENSE
+OR THE USE OF THE SOFTWARE, EVEN IF ASDM HAS BEEN ADVISED OF THE POSSIBILITY
+OF SUCH DAMAGES. ASDM'S TOTAL LIABILITY UNDER THIS LICENSE SHALL NOT EXCEED
+THE AMOUNT OF FEES PAID BY YOU IN THE TWELVE (12) MONTHS PRECEDING THE CLAIM.
+
+================================================================================
+9. TERM AND TERMINATION
+================================================================================
+
+  (a) This License is effective upon acceptance and payment of fees, and shall
+      continue for the period specified in your purchase order (default: one year).
+
+  (b) This License will automatically renew unless either party provides thirty
+      (30) days' written notice of non-renewal prior to the expiration date.
+
+  (c) ASDM may terminate this License if you fail to comply with its terms.
+      Upon termination, you must cease all use of the Software and destroy all
+      copies.
+
+  (d) Termination does not affect your right to continue using the Software under
+      the AGPL-3.0 license terms, which remain available as an alternative.
+
+================================================================================
+10. GOVERNING LAW AND DISPUTE RESOLUTION
+================================================================================
+
+  (a) This License shall be governed by the laws of the jurisdiction in which
+      ASDM is incorporated, without regard to conflict of law provisions.
+
+  (b) Any disputes arising under this License shall first be attempted to be
+      resolved through good-faith negotiation.
+
+  (c) If negotiation fails, disputes shall be settled through binding
+      arbitration in accordance with the rules of the relevant arbitration
+      institution in the governing jurisdiction.
+
+================================================================================
+11. GENERAL PROVISIONS
+================================================================================
+
+  (a) If any provision of this License is held invalid or unenforceable, the
+      remaining provisions shall continue in full force and effect.
+
+  (b) This License constitutes the entire agreement between the parties with
+      respect to the subject matter hereof.
+
+  (c) Failure by ASDM to enforce any provision does not constitute a waiver of
+      that provision.
+
+  (d) This License may only be modified by a written instrument signed by both
+      parties.
+
+================================================================================
+                            ★ 中文版本 ★
+如中英文版本存在歧义，以英文版本为准。
+================================================================================
+
+
+--------------------------------------------------------------------------------
+ASDM 商业许可证
+适用于 ASDM AgentOrbit
+--------------------------------------------------------------------------------
+
+版本 1.0，2026年4月5日
+
+版权所有 (C) 2026 ASDM。保留所有权利。
+https://asdm.ai
+--------------------------------------------------------------------------------
+
+
+第1条：引言
+
+本商业许可证（"许可证"）是 GNU Affero 通用公共许可证第 3 版（AGPL-3.0）的替代选项，
+适用于 ASDM AgentOrbit 软件（"软件"）。获取本许可证即表示您同意以下条款和条件。
+
+本许可证面向以下组织提供：
+- 需要超出 AGPL-3.0 著佐权要求的使用权限
+- 希望免除网络服务的源代码披露义务
+- 需要官方支持和知识产权赔偿保护
+
+
+第2条：许可授权
+
+在支付相应费用并遵守本许可证的前提下，ASDM 特此授予您非独占、不可转让的全球性许可，
+允许您使用、修改和分发本软件：
+
+  (a) 使用：您可以在组织内的任意数量的服务器或设备上安装和使用本软件，
+        不受用户数量限制。
+
+  (b) 修改：您可以为本软件进行内部使用目的的修改。修改后的版本仍受本许可证约束。
+
+  (c) 分发：您可以向第三方分发未经修改或已修改的本软件副本，
+        但每个接收方必须：(i) 按 AGPL-3.0 运行，或 (ii) 从 ASDM 获取其自己的商业许可证。
+
+  (d) 集成：您可以将本软件与其他软件及产品集成，包括专有和闭源系统。
+
+
+第3条：商业许可证权益
+
+根据本商业许可证，您将获得：
+
+  - 网络服务无需源代码披露要求
+  - 使用、修改或分发无任何限制
+  - 许可有效期内的官方邮件支持
+  - 与本软件相关的知识产权索赔赔偿保护
+  - 内部部署无需履行 AGPL-3.0 著佐权义务
+  - 优先的错误修复和安全更新
+  - 访问仅限商业用户的功能和插件（如有）
+
+
+第4条：费用与支付
+
+  (a) 许可费根据组织规模和部署规模定价。当前价格请访问：
+        https://asdm.ai/agentorbit
+
+  (b) 费用需按年预付，除非双方另有书面约定。
+
+  (c) 逾期付款可能导致许可权益和支持暂停。
+
+
+第5条：限制条件
+
+  (a) 您不得删除、更改或遮掩软件中的任何版权声明、商标或其他专有权声明。
+
+  (b) 未经事先书面许可，您不得使用 ASDM 的名称、商标、服务商标或标识，
+        合理署名所需的情况除外。
+
+  (c) 本许可证不授予您 ASDM 的任何专利权，除非为软件许可使用所必需。
+
+  (d) 未经 ASDM 事先书面同意，您不得向第三方分许可、出租、出借、转让
+        本许可证或软件。
+
+
+第6条：知识产权与所有权
+
+  (a) 软件的所有权利、所有权和利益（包括其中的所有知识产权）均归 ASDM 所有。
+
+  (b) 您所做的修改归您所有，但分发此类修改时仍须遵守本许可证。
+
+  (c) ASDM 保留本许可证未明确授予的所有权利。
+
+
+第7条：免责声明
+
+本软件按"原样"提供，不附任何明示或暗示的担保，包括但不限于适销性担保、
+特定用途适用性担保和非侵权担保。ASDM 对因使用本软件而产生的任何索赔、损害
+或其他责任概不负责。
+
+
+第8条：责任限制
+
+在任何情况下，ASDM 均不对因本许可证或软件使用而产生的任何间接、附带、特殊、
+后果性或惩罚性损害承担责任，即使 ASDM 已被告知可能发生此类损害。
+ASDM 在本许可证项下的总责任不得超过您在索赔前十二（12）个月内支付的费用金额。
+
+
+第9条：期限与终止
+
+  (a) 本许可证自接受并支付费用后生效，有效期为您采购订单中规定的期间（默认：一年）。
+
+  (b) 本许可证将在到期日前三十（30）天收到任一方的不续约书面通知后终止。
+
+  (c) 如您违反本条款，ASDM 可终止本许可证。终止后，您必须停止所有软件使用
+        并销毁所有副本。
+
+  (d) 终止不影响您继续按 AGPL-3.0 许可证条款使用软件的权利，该权利作为替代方案始终可用。
+
+
+第10条：管辖法律与争议解决
+
+  (a) 本许可证受 ASDM 注册地法律管辖，不考虑其法律冲突条款。
+
+  (b) 因本许可证产生的任何争议应首先通过善意协商尝试解决。
+
+  (c) 如协商失败，争议应通过管辖地相关仲裁机构的有约束力仲裁解决。
+
+
+第11条：一般条款
+
+  (a) 如本许可证的任何条款被认定为无效或不可执行，其余条款应继续完全有效。
+
+  (b) 本许可证构成双方关于标的事项的完整协议。
+
+  (c) ASDM 未执行任何条款不构成对该条款的弃权。
+
+  (d) 本许可证只能通过双方签署的书面文件进行修改。
+
+
+================================================================================
+
+For licensing inquiries, please contact:
+
+    Email:   license@asdm.ai
+    Website: https://asdm.ai/agentorbit
+
+Copyright (C) 2026 ASDM. All rights reserved.
+https://asdm.ai
+================================================================================
