@@ -107,6 +107,10 @@ temp/
 # Instance data
 server/data/instances/
 
+# Test artifacts
+server/test-data/
+server/tests/results/
+
 # OS files
 Thumbs.db
 Desktop.ini
