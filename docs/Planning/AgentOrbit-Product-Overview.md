@@ -551,20 +551,20 @@ Codex CLI 本身不原生支持 ACP，通过社区项目 [codex-acp](https://git
 
 **详细计划**：[R03-Plan.md](../R03/R03-Plan.md)
 
-### R04: 多 Agent 镜像支持 ⏳ 待开始
+### R04: 可配置性、可部署性与用户手册 ⏳ 待开始
 
 **计划周期**：待定
 **完成度**：0%
 
-**目标**：基于 ACP (Agent Client Protocol) 开放标准，支持用户在创建实例时选择任意 ACP 兼容的 Docker 镜像。
+**目标**：改进基础设施配置管理、优化部署流程、编写用户手册。
 
 | Phase | 内容 | 完成度 |
 |-------|------|--------|
-| Phase 1 | **数据模型改造** — Instance 模型新增 `image` 字段，替代硬编码的 OpenClaw 镜像 | 0% |
-| Phase 2 | **后端镜像管理** — DockerManager/K8sManager 支持自定义镜像参数，配置模板通用化 | 0% |
-| Phase 3 | **前端镜像选择** — CreateInstanceDialog 新增镜像选择（预设列表 + 自定义输入），InstanceCard 显示 Agent 类型 | 0% |
-| Phase 4 | **ACP 适配层** — 通用 Agent 初始化/会话/消息接口，能力探测机制，处理不同 Agent 的接口差异 | 0% |
-| Phase 5 | **集成测试** — 使用不同 ACP 兼容镜像（OpenClaw、Codex CLI 等）的端到端测试 | 0% |
+| Phase 1 | **可配置性改进** — Docker 主机和 K8s 集群配置管理界面、API、多基础设施支持 | 0% |
+| Phase 2 | **可部署性改进** — Dockerfile/docker-compose 优化、一键部署脚本 | 0% |
+| Phase 3 | **用户手册** — 管理员部署手册、用户操作手册、配置参考手册 | 0% |
+
+**详细计划**：[R04-Plan.md](../R04/R04-Plan.md)
 
 ---
 
@@ -592,6 +592,7 @@ Codex CLI 本身不原生支持 ACP，通过社区项目 [codex-acp](https://git
 | R01 开发计划 | [R01-Plan.md](../R01/R01-Plan.md) | 基础功能开发详细计划 |
 | R02 Docker 集成 | [R02-Plan.md](../R02/R02-Plan.md) | Docker 容器化部署完整方案 |
 | R03 Kubernetes 集成 | [R03-Plan.md](../R03/R03-Plan.md) | K8s 集成方案与实施计划 |
+| R04 可配置性与部署 | [R04-Plan.md](../R04/R04-Plan.md) | 可配置性改进、可部署性改进、用户手册 |
 | R02 Phase 0 测试报告 | [R02-Phase0-TestReport.md](../R02/R02-Phase0-TestReport.md) | 镜像构建测试 |
 | R02 Phase 1 实施/测试 | [R02-Phase1-Implementation.md](../R02/R02-Phase1-Implementation.md) | 基础设施搭建 |
 | R02 Phase 2 测试指南/报告 | [R02-Phase2-TestGuide.md](../R02/R02-TestGuide.md) | Docker 集成测试 |
