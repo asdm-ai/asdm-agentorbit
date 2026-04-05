@@ -127,8 +127,12 @@ export class K8sManager {
           await this.k8sApi.createNamespace(ns);
           console.log(`[k8s-manager] Namespace ${this.namespace} created`);
         } catch (createError: any) {
-          const msg = createError?.response?.body?.message || createError?.message || String(createError);
-          throw new Error(`Failed to create namespace ${this.namespace}: ${msg}`);
+          if (createError?.response?.statusCode === 409) {
+            console.log(`[k8s-manager] Namespace ${this.namespace} already exists (409), continuing`);
+          } else {
+            const msg = createError?.response?.body?.message || createError?.message || String(createError);
+            throw new Error(`Failed to create namespace ${this.namespace}: ${msg}`);
+          }
         }
       } else if (error?.response?.statusCode === 403) {
         // 403 可能是没有权限读，也可能是 namespace 不存在且没有权限创建

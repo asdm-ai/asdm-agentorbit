@@ -6,6 +6,7 @@ export default {
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
     '^@/(.*)$': '<rootDir>/src/$1',
+    '^@kubernetes/client-node$': '<rootDir>/src/__mocks__/@kubernetes/client-node.ts',
   },
   transform: {
     '^.+\\.tsx?$': [
