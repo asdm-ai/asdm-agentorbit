@@ -1,10 +1,10 @@
-# ASDM OpenClaw Channel Kubernetes 集成方案
+# AgentOrbit Kubernetes 集成方案
 
 ## 项目概述
 
-本文档规划 ASDM OpenClaw Channel 与 Kubernetes 的集成方案，在 Docker 集成（R02）的基础上实现以下目标：
+本文档规划 AgentOrbit 与 Kubernetes 的集成方案，在 Docker 集成（R02）的基础上实现以下目标：
 
-1. **Kubernetes 模式**：在 K8s 集群上创建 Pod，部署 OpenClaw 实例并连接到当前会话
+1. **Kubernetes 模式**：在 K8s 集群上创建 Pod，部署 ACP 兼容 Agent 实例并连接到当前会话
 2. **多实例管理**：支持用户创建多个实例并在实例间切换（基础设施已在 R02 Phase 1 中完成）
 3. **统一管理**：Docker 和 Kubernetes 实例通过同一套 API 管理
 
