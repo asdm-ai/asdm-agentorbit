@@ -18,13 +18,33 @@ AgentOrbit 默认通过 Docker Compose 部署，即 AgentOrbit 自身运行在 D
 
 **架构示意**：
 
-| 层级 | 本机模式 |
-|------|---------|
-| 用户浏览器 | 访问 AgentOrbit Web 界面 |
-| AgentOrbit 容器（docker-compose） | Web（nginx:5183）+ Server（Express:3001） |
-| 连接方式 | Docker Socket 挂载（/var/run/docker.sock） |
-| Docker Engine | 宿主机 Docker Engine |
-| Agent 实例 | 运行在宿主机上（:18800、:18801…） |
+```mermaid
+graph TB
+    subgraph User["👤 用户浏览器"]
+        UI[Web 界面]
+    end
+    subgraph Container["🐳 AgentOrbit 容器"]
+        Web[Web<br/>nginx:5183]
+        Server[Server<br/>Express:3001]
+    end
+    subgraph Host["🖥️ 宿主机 Docker Engine"]
+        Socket["Docker Socket<br/>/var/run/docker.sock"]
+        I1[Agent 实例 1<br/>:18800]
+        I2[Agent 实例 2<br/>:18801]
+        IN[...]
+    end
+
+    UI --> Web
+    Web --> Server
+    Server -->|挂载| Socket
+    Socket --> I1
+    Socket --> I2
+    Socket --> IN
+
+    style User fill:#e8f4f8,stroke:#4a90a4,color:#1a3a44
+    style Container fill:#fff3cd,stroke:#d4a017,color:#6b5500
+    style Host fill:#d4edda,stroke:#28a745,color:#155724
+```
 
 ### 前置依赖（全部完成 ✅）
 
@@ -699,7 +719,7 @@ AgentOrbit 默认通过 Docker Compose 部署，即 AgentOrbit 自身运行在 D
 
 #### 交付物
 
-- tests/deploy/deploy-test.sh — 部署验证脚本
+- server/tests/integration/deploy-test.sh — 部署验证脚本
 
 #### 验收标准（Phase 2 整体）
 
@@ -796,27 +816,24 @@ AgentOrbit 默认通过 Docker Compose 部署，即 AgentOrbit 自身运行在 D
 | 6 | server/src/routes/models.ts | 1.3 | 模型配置管理 API 路由 |
 | 7 | web/src/types/infrastructure.ts | 1.6 | 前端基础设施类型定义 |
 | 8 | web/src/types/model-config.ts | 1.6 | 前端模型配置类型定义 |
-| 9 | web/src/pages/SettingsPage.tsx | 1.6 | 统一配置管理主页面 |
-| 10 | web/src/components/settings/InfrastructureTab.tsx | 1.6 | 基础设施配置标签页 |
-| 11 | web/src/components/settings/ModelConfigTab.tsx | 1.6 | 模型配置标签页 |
-| 12 | web/src/components/settings/SystemConfigTab.tsx | 1.6 | 系统配置标签页（预留） |
-| 13 | web/src/components/settings/DockerHostCard.tsx | 1.6 | Docker 主机只读卡片（含状态显示、测试连接按钮） |
-| 14 | web/src/components/settings/K8sClusterForm.tsx | 1.6 | K8s 集群配置表单 |
-| 15 | web/src/components/settings/ModelProviderForm.tsx | 1.6 | 模型提供者表单 |
-| 16 | .dockerignore | 2.1 | Docker 构建排除规则 |
-| 17 | .env.example | 2.2 | 环境变量模板 |
-| 18 | deploy.sh | 2.3 | 一键部署脚本 |
-| 19 | tests/deploy/deploy-test.sh | 2.4 | 部署验证测试脚本 |
-| 20 | docs/handbook/admin-guide.md | 3.1 | 管理员部署手册 |
-| 21 | docs/handbook/user-guide.md | 3.2 | 用户操作手册 |
-| 22 | docs/handbook/config-reference.md | 3.3 | 配置参考手册 |
-| 23 | server/src/__tests__/services/infrastructure-storage.test.ts | 1.2 | 基础设施存储层单元测试 |
-| 24 | server/src/__tests__/services/model-config-storage.test.ts | 1.3 | 模型配置存储层单元测试 |
-| 25 | server/src/__tests__/services/docker-manager.test.ts | 1.4 | DockerManager 连接测试 |
-| 26 | server/src/__tests__/services/k8s-manager.test.ts | 1.4 | K8sManager 连接测试 |
-| 27 | server/src/__tests__/routes/infrastructures.test.ts | 1.2 | 基础设施 API 集成测试 |
-| 28 | server/src/__tests__/routes/models.test.ts | 1.3 | 模型 API 集成测试 |
-| 29 | web/src/__tests__/components/settings/*.test.tsx | 1.6 (optional) | SettingsPage 组件渲染测试（可选，可延后） |
+| 9 | web/src/components/settings/InfrastructureTab.tsx | 1.6 | 基础设施配置标签页 |
+| 10 | web/src/components/settings/ModelConfigTab.tsx | 1.6 | 模型配置标签页 |
+| 11 | web/src/components/settings/SystemConfigTab.tsx | 1.6 | 系统配置标签页（预留） |
+| 12 | web/src/components/settings/DockerHostCard.tsx | 1.6 | Docker 主机只读卡片（含状态显示、测试连接按钮） |
+| 13 | web/src/components/settings/K8sClusterForm.tsx | 1.6 | K8s 集群配置表单 |
+| 14 | web/src/components/settings/ModelProviderForm.tsx | 1.6 | 模型提供者表单 |
+| 15 | deploy.sh | 2.3 | 一键部署脚本 |
+| 16 | server/tests/integration/deploy-test.sh | 2.4 | 部署验证测试脚本 |
+| 17 | docs/handbook/admin-guide.md | 3.1 | 管理员部署手册 |
+| 18 | docs/handbook/user-guide.md | 3.2 | 用户操作手册 |
+| 19 | docs/handbook/config-reference.md | 3.3 | 配置参考手册 |
+| 20 | server/src/__tests__/services/infrastructure-storage.test.ts | 1.2 | 基础设施存储层单元测试 |
+| 21 | server/src/__tests__/services/model-config-storage.test.ts | 1.3 | 模型配置存储层单元测试 |
+| 22 | server/src/__tests__/services/docker-manager.test.ts | 1.4 | DockerManager 连接测试 |
+| 23 | server/src/__tests__/services/k8s-manager.test.ts | 1.4 | K8sManager 连接测试 |
+| 24 | server/src/__tests__/routes/infrastructures.test.ts | 1.2 | 基础设施 API 集成测试 |
+| 25 | server/src/__tests__/routes/models.test.ts | 1.3 | 模型 API 集成测试 |
+| 26 | web/src/__tests__/components/settings/*.test.tsx | 1.6 (optional) | SettingsPage 组件渲染测试（可选，可延后） |
 
 ### 修改文件
 
@@ -835,6 +852,9 @@ AgentOrbit 默认通过 Docker Compose 部署，即 AgentOrbit 自身运行在 D
 | 11 | web/src/components/instance/InstanceCard.tsx | 1.5 | 显示基础设施名称 |
 | 12 | web/src/types/index.ts | 1.6 | 导出 infrastructure 和 model-config 类型 |
 | 13 | docs/Planning/AgentOrbit-Product-Overview.md | — | 更新 R04 范围：从"multi-agent image support"改为"configurability & deployability" |
+| 14 | web/src/pages/SettingsPage.tsx | 1.6 | 扩展：新增基础设施配置和模型配置标签页（已有文件） |
+| 15 | .dockerignore | 2.1 | 补充部署相关排除规则（已有文件） |
+| 16 | .env.example | 2.2 | 补充 R04 新增环境变量说明（已有文件） |
 
 ---
 
