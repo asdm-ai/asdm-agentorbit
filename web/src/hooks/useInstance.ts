@@ -131,10 +131,15 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
     return false;
   }, []);
 
-  /**
-   * Connect to a specific instance's Gateway and set up session integration.
-   */
-  const connectToInstance = useCallback(async (instance: Instance): Promise<boolean> => {
+/**
+ * Connect to a specific instance's Gateway and set up session integration.
+ * 
+ * IMPORTANT: This function ensures proper sequencing:
+ * 1. Switch to new WS mode (which disconnects old WS and creates new one)
+ * 2. WAIT for the new WS to fully connect
+ * 3. THEN perform session operations on the connected WS
+ */
+const connectToInstance = useCallback(async (instance: Instance): Promise<boolean> => {
     if (!instance || instance.status !== 'running') {
       console.warn('[useInstance] Cannot connect to non-running instance:', instance?.id);
       return false;
@@ -153,6 +158,12 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
     if (connectingInstanceIdRef.current === targetInstance.id && isConnecting) {
       console.log('[useInstance] Already connecting to instance:', targetInstance.id);
       return false;
+    }
+    
+    // Prevent connecting if we're already connected to this instance
+    if (lastConnectedInstanceIdRef.current === targetInstance.id && isConnected) {
+      console.log('[useInstance] Already connected to instance:', targetInstance.id);
+      return true;
     }
 
     try {
@@ -181,48 +192,109 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
       });
 
       setIsConnecting(true);
+      
+      // Step 1: Wait for Gateway health check
       await waitForGatewayHealthy(gatewayUrl);
 
-      // Update settings and chat service
+      // Step 2: Update settings BEFORE switching WS mode
       setApiBaseUrl(gatewayUrl);
       setGatewayToken(targetInstance.token);
       chatService.updateBaseUrl(gatewayUrl);
       chatService.updateToken(targetInstance.token);
 
-      // Switch to WebSocket mode and connect
+      // Step 3: Switch to WebSocket mode (this disconnects old WS and creates new one)
       if (connectionMode === 'ws') {
         chatService.switchMode('ws', wsUrl);
-
-        try {
-          const wsClient = (chatService as any).wsClient;
-          if (wsClient && wsClient.waitForOpen) {
-            await wsClient.waitForOpen(5000);
-            console.log('[useInstance] WebSocket connection established');
-          }
-        } catch (error) {
-          console.warn('[useInstance] WebSocket connection timeout, but proceeding:', error);
-        }
-
-        // After WS is connected, set up Gateway session integration
+        
+        // CRITICAL: Get the NEW wsClient AFTER switchMode creates it
         const wsClient = (chatService as any).wsClient;
-        if (wsClient) {
-          // Subscribe to session changes
-          subscribeGatewaySessions(wsClient);
-
-          // Fetch sessions (non-blocking)
-          fetchGatewaySessions(wsClient).catch((err) => {
-            console.error('[useInstance] Failed to fetch gateway sessions:', err);
-          });
-
-          // Set up reconnect handler to restore session subscription
-          wsClient.onReconnect(() => {
-            console.log('[useInstance] Reconnected, restoring session subscription');
-            subscribeGatewaySessions(wsClient);
-            fetchGatewaySessions(wsClient).catch((err) => {
-              console.error('[useInstance] Failed to fetch sessions after reconnect:', err);
-            });
-          });
+        
+        if (!wsClient) {
+          console.error('[useInstance] No WS client after switchMode');
+          throw new Error('Failed to create WebSocket client');
         }
+
+        // Step 4: WAIT for the new WS connection to be established
+        // This is the key fix - we must wait before doing any session operations
+        try {
+          await wsClient.waitForOpen(30000); // 30s timeout for K8s proxy chain
+          console.log('[useInstance] WebSocket connection established');
+        } catch (error) {
+          console.warn('[useInstance] WebSocket open timed out, attempting anyway:', error);
+          // For K8s instances, continue even on timeout - it might still connect
+        }
+
+        // Step 5: Verify WS is actually connected before proceeding
+        if (!wsClient.connected) {
+          console.warn('[useInstance] WS not connected after waitForOpen, waiting additional time...');
+          // Give it a few more seconds for K8s proxy chains
+          await new Promise(resolve => setTimeout(resolve, 3000));
+        }
+
+        // Step 6: NOW we can safely do session operations
+        console.log('[useInstance] Setting up session integration...');
+        
+        // Subscribe to session changes
+        subscribeGatewaySessions(wsClient);
+
+        // Fetch sessions with auto-retry
+        const fetchWithRetry = async (retries = 3, delayMs = 5000): Promise<boolean> => {
+          let lastError: Error | null = null;
+          for (let attempt = 1; attempt <= retries; attempt++) {
+            // Double-check WS is connected before each attempt
+            if (!wsClient.connected) {
+              console.warn(`[useInstance] WS not connected at attempt ${attempt}, waiting...`);
+              await new Promise(resolve => setTimeout(resolve, 2000));
+            }
+            
+            try {
+              await fetchGatewaySessions(wsClient, 60000);
+              // Check if sessions were actually loaded
+              const { sessionsLoaded } = useChatStore.getState();
+              if (sessionsLoaded) {
+                console.log(`[useInstance] Session fetch attempt ${attempt}/${retries} succeeded`);
+                return true;
+              } else {
+                console.warn(`[useInstance] Session fetch attempt ${attempt}/${retries} returned no data`);
+                lastError = new Error('No session data returned');
+              }
+            } catch (err) {
+              console.warn(`[useInstance] Session fetch attempt ${attempt}/${retries} failed:`, err);
+              lastError = err as Error;
+            }
+            
+            if (attempt < retries) {
+              const delay = delayMs * Math.pow(2, attempt - 1);
+              console.log(`[useInstance] Retrying in ${Math.round(delay / 1000)}s...`);
+              await new Promise(resolve => setTimeout(resolve, delay));
+            }
+          }
+          
+          if (lastError) {
+            console.error('[useInstance] All session fetch attempts failed:', lastError.message);
+          }
+          return false;
+        };
+        
+        // Start session loading
+        const loadSuccess = await fetchWithRetry();
+        
+        if (!loadSuccess) {
+          console.warn('[useInstance] Session loading did not complete successfully');
+        }
+
+        // Set up reconnect handler to restore session subscription on future reconnects
+        wsClient.onReconnect(() => {
+          console.log('[useInstance] Reconnected, restoring session subscription');
+          subscribeGatewaySessions(wsClient);
+          fetchWithRetry().then((success) => {
+            if (!success) {
+              console.warn('[useInstance] Session reload after reconnect failed');
+            }
+          }).catch((err) => {
+            console.error('[useInstance] Failed to fetch sessions after reconnect:', err);
+          });
+        });
       }
 
       setIsConnected(true);
@@ -237,7 +309,7 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
       connectingInstanceIdRef.current = null;
       return false;
     }
-  }, [connectionMode, setApiBaseUrl, setGatewayToken, waitForGatewayHealthy, subscribeGatewaySessions, fetchGatewaySessions]);
+  }, [connectionMode, isConnected, isConnecting, setApiBaseUrl, setGatewayToken, waitForGatewayHealthy, subscribeGatewaySessions, fetchGatewaySessions]);
 
   /**
    * 重新连接到当前实例
@@ -269,22 +341,33 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
 
     console.log('[useInstance] Switching to instance:', instance.name);
 
-    // Clear chat state for instance switch
+    // Clear chat state for instance switch BEFORE connecting
     clearForInstanceSwitch();
 
-    // Update instance store (no longer touches chatStore)
+    // Mark this instance as being connected (prevents useEffect from triggering duplicate)
+    lastConnectedInstanceIdRef.current = instanceId;
+
+    // Update instance store first
     const success = await storeSwitchInstance(instanceId);
 
     if (success) {
-      // Connect to the new instance
+      // Connect to the new instance (this will handle WS + sessions)
       if (autoConnect && instance.status === 'running') {
         const connected = await connectToInstance(instance);
         if (!connected) {
           console.warn('[useInstance] Failed to auto-connect to instance');
+          // Reset ref so user can retry via reconnectToInstance
+          lastConnectedInstanceIdRef.current = null;
         }
+      } else {
+        // Not connecting, but mark as handled
+        lastConnectedInstanceIdRef.current = instance.id;
       }
 
       onSwitch?.(instance);
+    } else {
+      // Switch failed, reset ref so useEffect can retry if needed
+      lastConnectedInstanceIdRef.current = null;
     }
 
     return success;
@@ -335,18 +418,42 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
   }, []); // Only on mount
 
   /**
-   * When current instance changes (from InstanceSwitcher), reconnect
+   * When current instance changes externally (e.g., from URL or store reset), reconnect.
+   * 
+   * IMPORTANT: This effect should ONLY fire when the change was NOT initiated by switchInstance().
+   * The switchInstance function sets lastConnectedInstanceIdRef before calling connectToInstance,
+   * so if they match, we skip here to avoid duplicate connections.
    */
   useEffect(() => {
     if (currentInstance && autoConnect && !isConnecting && instances.length > 0) {
-      // Only reconnect if this is a different instance than the one we're already connected to
-      if (currentInstance.id !== lastConnectedInstanceIdRef.current) {
-        // Clear previous instance's chat state before connecting to new one
-        clearForInstanceSwitch();
-        connectToInstance(currentInstance);
+      const targetId = currentInstance.id;
+      
+      // Only trigger if this is a different instance AND not already being connected
+      if (targetId !== lastConnectedInstanceIdRef.current) {
+        console.log('[useInstance] useEffect: Detected external instance change, reconnecting');
+        
+        // Small delay to avoid race conditions with other effects
+        const timeoutId = setTimeout(() => {
+          // Double-check we still need to connect (another connection might have started)
+          if (lastConnectedInstanceIdRef.current === targetId) {
+            console.log('[useInstance] useEffect: Connection already in progress, skipping');
+            return;
+          }
+          
+          connectToInstance(currentInstance).then((connected) => {
+            if (!connected) {
+              console.warn('[useInstance] useEffect: Automatic reconnection failed');
+              lastConnectedInstanceIdRef.current = null;
+            } else {
+              console.log('[useInstance] useEffect: Successfully reconnected');
+            }
+          });
+        }, 200);
+
+        return () => clearTimeout(timeoutId);
       }
     }
-  }, [currentInstance, autoConnect, connectToInstance, instances.length, isConnecting, clearForInstanceSwitch]);
+  }, [currentInstance?.id, autoConnect, connectToInstance, isConnecting, instances.length]);
 
   return {
     // 当前实例

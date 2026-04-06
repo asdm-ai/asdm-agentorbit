@@ -57,7 +57,7 @@ export class K8sManager {
   private authToken: string;
 
   constructor(config?: K8sConfig) {
-    this.namespace = config?.namespace || process.env.K8S_NAMESPACE || 'asdm-claworbit';
+    this.namespace = config?.namespace || process.env.K8S_NAMESPACE || 'asdm-agentorbit';
     this.skipTlsVerify = config?.skipTlsVerify !== undefined
       ? config.skipTlsVerify
       : (process.env.K8S_SKIP_TLS_VERIFY !== 'false');
@@ -120,7 +120,7 @@ export class K8sManager {
             metadata: {
               name: this.namespace,
               labels: {
-                'app.kubernetes.io/managed-by': 'asdm-claworbit',
+                'app.kubernetes.io/managed-by': 'asdm-agentorbit',
               },
             },
           };
@@ -145,7 +145,7 @@ export class K8sManager {
             metadata: {
               name: this.namespace,
               labels: {
-                'app.kubernetes.io/managed-by': 'asdm-claworbit',
+                'app.kubernetes.io/managed-by': 'asdm-agentorbit',
               },
             },
           };

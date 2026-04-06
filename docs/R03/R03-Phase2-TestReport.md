@@ -5,7 +5,7 @@
 - **实施日期**: 2026-04-05
 - **测试日期**: 2026-04-05
 - **实施环境**: Node.js v22.18.0, TypeScript 5.3.3, Jest 29.7.0
-- **测试集群**: Azure AKS (asdm-claworbit-cluster01), K8s v1.33.7, 3 nodes (agentpool)
+- **测试集群**: Azure AKS (asdm-agentorbit-cluster01), K8s v1.33.7, 3 nodes (agentpool)
 - **实施范围**: Phase 2 K8s 集成测试
 - **实施结果**: ✅ 全部通过 — 单元测试 50/50，集成测试 18/18，Gateway 测试 12/12
 
@@ -26,10 +26,10 @@
 
 | 项目 | 值 |
 |------|-----|
-| 集群名称 | asdm-claworbit-cluster01 |
+| 集群名称 | asdm-agentorbit-cluster01 |
 | Kubernetes 版本 | v1.33.7 |
 | 节点数量 | 3 (Ready) |
-| 命名空间 | asdm-claworbit |
+| 命名空间 | asdm-agentorbit |
 | StorageClass | managed-csi |
 | 服务器 | localhost:3001 (pnpm run dev) |
 | 容器镜像 | asdmimages.azurecr.io/openclaw/asdm-openclaw:latest |

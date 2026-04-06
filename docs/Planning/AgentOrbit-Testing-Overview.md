@@ -230,7 +230,7 @@ npx tsx src/__tests__/services/k8s-integration.test.ts --stop
 
 | 项目 | 值 |
 |------|-----|
-| 集群名称 | asdm-claworbit-cluster01 |
+| 集群名称 | asdm-agentorbit-cluster01 |
 | 平台 | Azure AKS |
 | 区域 | 东南亚 |
 | K8s 版本 | v1.33.7 |
@@ -238,7 +238,7 @@ npx tsx src/__tests__/services/k8s-integration.test.ts --stop
 | 操作系统 | Ubuntu 22.04.5 LTS |
 | 容器运行时 | containerd 1.7.30 |
 | StorageClass | managed-csi（默认） |
-| 命名空间 | asdm-claworbit |
+| 命名空间 | asdm-agentorbit |
 | 容器镜像 | `asdmimages.azurecr.io/openclaw/asdm-openclaw:latest` |
 
 ### 4.3 测试环境变量
@@ -248,7 +248,7 @@ npx tsx src/__tests__/services/k8s-integration.test.ts --stop
 | `DOCKER_SOCKET` | Docker 守护进程 socket | `/var/run/docker.sock` |
 | `OPENCLAW_IMAGE` | 容器镜像 | `asdmimages.azurecr.io/openclaw/asdm-openclaw:latest` |
 | `KUBECONFIG` | kubeconfig 路径 | `~/.kube/config` |
-| `K8S_NAMESPACE` | 目标命名空间 | `asdm-claworbit` |
+| `K8S_NAMESPACE` | 目标命名空间 | `asdm-agentorbit` |
 | `K8S_SKIP_TLS_VERIFY` | 跳过 TLS 验证 | `true` |
 | `STORAGE_CLASS` | PVC StorageClass | `managed-csi` |
 
@@ -459,8 +459,8 @@ npx tsx src/__tests__/services/k8s-gateway.test.ts --stop
 
 | 文档 | 路径 | 说明 |
 |------|------|------|
-| 总体计划 | [asdm-claworbit-overall-plan.md](asdm-claworbit-overall-plan.md) | 产品开发总体规划 |
-| 产品计划 | [asdm-claworbit-product-plan.md](GTM/asdm-claworbit-product-plan.md) | GTM 与产品需求 |
+| 总体计划 | [asdm-agentorbit-overall-plan.md](asdm-agentorbit-overall-plan.md) | 产品开发总体规划 |
+| 产品计划 | [asdm-agentorbit-product-plan.md](GTM/asdm-agentorbit-product-plan.md) | GTM 与产品需求 |
 | R01 计划 | [R01-Plan.md](../R01/R01-Plan.md) | 基础功能开发计划 |
 | R02 计划 | [R02-Plan.md](../R02/R02-Plan.md) | Docker 集成计划 |
 | R02 Phase 2 测试报告 | [R02-Phase2-TestReport.md](../R02/R02-Phase2-TestReport.md) | Docker 集成测试结果 |

@@ -262,7 +262,7 @@ async function runTestStep(name: string, testFn: () => Promise<void>): Promise<b
 
 async function kubectlDeleteResources() {
   try {
-    await execAsync('kubectl delete pod,service,pvc,configmap -l app=openclaw -n asdm-claworbit --ignore-not-found --grace-period=5 --timeout=30s', 35000);
+    await execAsync('kubectl delete pod,service,pvc,configmap -l app=openclaw -n asdm-agentorbit --ignore-not-found --grace-period=5 --timeout=30s', 35000);
   } catch (e: any) {
     logger.warn(`  K8s cleanup: ${e.message}`);
   }

@@ -64,8 +64,8 @@ export interface ChatState {
   clearMessages: () => void;
 
   // Actions — Gateway session integration
-  fetchGatewaySessions: (wsClient: WSClient) => Promise<void>;
-  selectGatewaySession: (key: string, wsClient: WSClient) => Promise<void>;
+  fetchGatewaySessions: (wsClient: WSClient, timeoutMs?: number) => Promise<void>;
+  selectGatewaySession: (key: string, wsClient: WSClient, timeoutMs?: number) => Promise<void>;
   createGatewaySession: (wsClient: WSClient, label?: string) => Promise<string | null>;
   deleteGatewaySession: (key: string, wsClient: WSClient) => Promise<boolean>;
   subscribeGatewaySessions: (wsClient: WSClient) => void;
@@ -377,67 +377,116 @@ export const useChatStore = create<ChatState>()(
 
       // ─── Gateway session integration ───────────────────────────
 
-      fetchGatewaySessions: async (wsClient) => {
+      fetchGatewaySessions: async (wsClient, timeoutMs = 30000) => {
         try {
-          const result = await wsClient.call<SessionsListResult>('sessions.list', {});
+          // Clear any previous error state
+          set({ error: null });
+          
+          const result = await wsClient.call<SessionsListResult>('sessions.list', {}, timeoutMs);
           const allEntries = result?.sessions || [];
+          
           // Filter out heartbeat, cron, and internal agent sessions on the frontend (defense-in-depth)
           const entries = allEntries.filter((e) => {
             const k = (e.key || '').toLowerCase();
             return !k.endsWith(':heartbeat') && !/cron:[^:]+:run:/.test(k) && k !== 'agent:main:main';
           });
-          set({ gatewaySessions: entries, sessionsLoaded: true });
-
+          
+          // Only mark sessions as loaded if we actually got some data
+          const sessionsLoaded = entries.length > 0 || allEntries.length > 0;
+          
+          // CRITICAL: When loading sessions for a new instance, REPLACE all existing sessions.
+          // Do NOT merge with previous instance's sessions - that causes data mixing!
+          // The only exception is if we're refreshing the same instance (check via gatewayKey match)
+          const currentSessions = get().sessions;
+          const hasExistingGatewaySessions = currentSessions.some(s => s.gatewayKey);
+          
+          // If we already have gateway sessions, check if this is a refresh or a new instance
+          // Simple heuristic: if any of the new entries match existing ones, it's a refresh
+          const isRefresh = hasExistingGatewaySessions && entries.some(e => 
+            currentSessions.some(s => s.gatewayKey === e.key)
+          );
+          
           // Map Gateway entries to local ChatSession objects
-          const localSessions: ChatSession[] = entries.map((entry) => {
-            // Check if we already have a local session for this key
-            const existing = get().sessions.find((s) => s.gatewayKey === entry.key);
-            if (existing) {
-              // Update gatewayEntry but keep local messages
-              return { ...existing, gatewayEntry: entry, title: deriveTitle(entry), updatedAt: entry.updatedAt || existing.updatedAt };
+          const newLocalSessions: ChatSession[] = entries.map((entry) => {
+            // Check if we already have a local session for this key (only for refreshes)
+            if (isRefresh) {
+              const existing = currentSessions.find((s) => s.gatewayKey === entry.key);
+              if (existing) {
+                // Update gatewayEntry but keep local messages
+                return { ...existing, gatewayEntry: entry, title: deriveTitle(entry), updatedAt: entry.updatedAt || existing.updatedAt };
+              }
             }
+            
+            // Create fresh session object
             return {
               id: entry.key,
               gatewayKey: entry.key,
               title: deriveTitle(entry),
               createdAt: entry.startedAt || Date.now(),
               updatedAt: entry.updatedAt || Date.now(),
-              messages: [],
+              messages: [], // Always start empty; messages will be loaded on select
               gatewayEntry: entry,
             };
           });
 
-          // Merge: keep any local-only sessions that don't have gateway keys
-          const localOnly = get().sessions.filter(
-            (s) => !s.gatewayKey || !entries.find((e) => e.key === s.gatewayKey)
-          );
-
-          set({ sessions: [...localSessions, ...localOnly] });
-
-          // Auto-select: if no current session, select the most recently updated and load its messages
-          const { currentSessionId } = get();
-          if (!currentSessionId && localSessions.length > 0) {
-            const mostRecent = localSessions.reduce((a, b) =>
-              (a.updatedAt || 0) > (b.updatedAt || 0) ? a : b
+          // For NEW instance loads (not refreshes): completely replace sessions
+          // For REFRESHES: keep local-only sessions (user-created ones without gatewayKey)
+          let finalSessions: ChatSession[];
+          if (!isRefresh) {
+            finalSessions = newLocalSessions;
+          } else {
+            // Refresh mode: preserve truly local sessions (no gatewayKey)
+            const localOnly = currentSessions.filter(
+              (s) => !s.gatewayKey && !newLocalSessions.find(ns => ns.id === s.id)
             );
+            finalSessions = [...localOnly, ...newLocalSessions];
+          }
+
+          set({ 
+            gatewaySessions: entries, 
+            sessionsLoaded,
+            sessions: finalSessions,
+          });
+
+          // Auto-select: 
+          // - For new instance loads: ALWAYS select the first (top) session and load its messages
+          // - For refreshes: only select if no current session
+          const shouldAutoSelect = !isRefresh || !get().currentSessionId;
+          
+          if (shouldAutoSelect && newLocalSessions.length > 0) {
+            // Select the FIRST session in list (top-most), not most recent
+            // Sessions are already sorted by Gateway (usually most recent first)
+            const topSession = newLocalSessions[0];
+            
+            console.log('[chatStore] Auto-selecting session:', topSession.id, topSession.title);
+            
             set({
-              currentSessionId: mostRecent.id,
-              currentSession: mostRecent,
+              currentSessionId: topSession.id,
+              currentSession: { ...topSession, messages: [] }, // Start with empty messages
             });
+            
             // Load messages for the auto-selected session (non-blocking)
-            if (mostRecent.gatewayKey) {
-              get().selectGatewaySession(mostRecent.gatewayKey, wsClient).catch((err) => {
+            if (topSession.gatewayKey) {
+              get().selectGatewaySession(topSession.gatewayKey, wsClient).catch((err) => {
                 console.error('[chatStore] Failed to auto-load session messages:', err);
               });
             }
+          } else if (!newLocalSessions.length) {
+            console.log('[chatStore] No sessions available to select');
           }
+          
+          return sessionsLoaded;
         } catch (error) {
           console.error('[chatStore] Failed to fetch gateway sessions:', error);
-          set({ sessionsLoaded: true });
+          set({ 
+            error: 'Failed to load sessions from instance', 
+            sessionsLoaded: false 
+          });
+          throw error;
         }
       },
 
-      selectGatewaySession: async (key, wsClient) => {
+      selectGatewaySession: async (key, wsClient, timeoutMs = 30000) => {
         // Prevent concurrent loads for the same session
         if (get()._selectGatewaySessionInflight === key) {
           console.log('[chatStore] selectGatewaySession already in-flight for', key, '- skipping');
@@ -462,7 +511,7 @@ export const useChatStore = create<ChatState>()(
           const result = await wsClient.call<SessionsGetResult>('sessions.get', {
             key,
             limit: 200,
-          });
+          }, timeoutMs);
           const gatewayMessages: GatewayMessage[] = result?.messages || [];
 
           // Convert Gateway messages to local Message format
@@ -582,7 +631,7 @@ export const useChatStore = create<ChatState>()(
       },
 
       subscribeGatewaySessions: (wsClient) => {
-        wsClient.call('sessions.subscribe', {}).catch((err) => {
+        wsClient.call('sessions.subscribe', {}, 30000).catch((err) => {
           console.error('[chatStore] Failed to subscribe to sessions:', err);
         });
 

@@ -1,24 +1,24 @@
 services:
-  asdm-claworbit-web:
+  asdm-agentorbit-web:
     build:
       context: .
       dockerfile: web/Dockerfile
       args:
         BASE_PATH: ${BASE_PATH:-/_digidev}
-    image: asdmimages.azurecr.io/claworbit/asdm-claworbit-web
-    container_name: asdm-claworbit-web
+    image: asdmimages.azurecr.io/agentorbit/asdm-agentorbit-web
+    container_name: asdm-agentorbit-web
     ports:
       - "5183:5183"
     depends_on:
-      - asdm-claworbit-server
+      - asdm-agentorbit-server
     restart: unless-stopped
 
-  asdm-claworbit-server:
+  asdm-agentorbit-server:
     build:
       context: .
       dockerfile: server/Dockerfile
-    image: asdmimages.azurecr.io/claworbit/asdm-claworbit-server
-    container_name: asdm-claworbit-server
+    image: asdmimages.azurecr.io/agentorbit/asdm-agentorbit-server
+    container_name: asdm-agentorbit-server
     # 不对外暴露端口，仅通过 nginx 代理访问
     expose:
       - "3001"

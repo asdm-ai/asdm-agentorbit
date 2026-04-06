@@ -38,18 +38,18 @@ k8s-manager.test.ts  →  k8s-integration.test.ts  →  k8s-gateway.test.ts
 
 3. **命名空间已创建**（K8sManager 会自动创建，但可提前确认）:
    ```bash
-   kubectl get namespace asdm-claworbit
+   kubectl get namespace asdm-agentorbit
    ```
 
 4. **imagePullSecret 已配置**（确保 K8s 集群可拉取私有镜像）:
    ```bash
-   kubectl get secret regcred -n asdm-claworbit
+   kubectl get secret regcred -n asdm-agentorbit
    # 如不存在:
    kubectl create secret docker-registry regcred \
      --docker-server=asdmimages.azurecr.io \
      --docker-username=<user> \
      --docker-password=<pass> \
-     --namespace=asdm-claworbit
+     --namespace=asdm-agentorbit
    ```
 
 5. **StorageClass 可用**:
@@ -71,7 +71,7 @@ k8s-manager.test.ts  →  k8s-integration.test.ts  →  k8s-gateway.test.ts
 | 环境变量 | 说明 | 默认值 |
 |----------|------|--------|
 | `KUBECONFIG` | kubeconfig 文件路径 | `~/.kube/config` |
-| `K8S_NAMESPACE` | K8s 命名空间 | `asdm-claworbit` |
+| `K8S_NAMESPACE` | K8s 命名空间 | `asdm-agentorbit` |
 | `K8S_SKIP_TLS_VERIFY` | 跳过 K8s API Server TLS 验证 | `true` |
 | `OPENCLAW_IMAGE` | OpenClaw 容器镜像 | `asdmimages.azurecr.io/openclaw/asdm-openclaw:latest` |
 | `STORAGE_CLASS` | PVC StorageClass | `managed-csi` |
@@ -194,7 +194,7 @@ npx tsx src/__tests__/services/k8s-integration.test.ts --stop
 ```
 
 **关键验证点**:
-- WebSocket 连接 URL 格式：`wss://{api-server}/api/v1/namespaces/asdm-claworbit/services/openclaw-{id}/proxy/ws`
+- WebSocket 连接 URL 格式：`wss://{api-server}/api/v1/namespaces/asdm-agentorbit/services/openclaw-{id}/proxy/ws`
 - 请求头携带 `Authorization: Bearer {kubeconfig-token}`
 - TLS 证书跳过（K8s API Server 自签证书）
 - 与 Docker 模式使用相同的 Gateway 握手协议
@@ -321,7 +321,7 @@ R02 的 Docker 集成测试与 R03 的 K8s 集成测试**相互独立**，可以
 ls -la ~/.kube/config
 
 # 如果使用 Azure AKS，重新获取凭据
-az aks get-credentials --resource-group asdm-claworbit-k8s-rg01 --name asdm-claworbit-cluster01
+az aks get-credentials --resource-group asdm-agentorbit-k8s-rg01 --name asdm-agentorbit-cluster01
 
 # 验证连接
 kubectl get nodes
@@ -349,17 +349,17 @@ curl -k https://<api-server>:443/healthz
 **解决**:
 ```bash
 # 检查 imagePullSecret 是否存在
-kubectl get secret regcred -n asdm-claworbit
+kubectl get secret regcred -n asdm-agentorbit
 
 # 如不存在，创建 Secret
 kubectl create secret docker-registry regcred \
   --docker-server=asdmimages.azurecr.io \
   --docker-username=<user> \
   --docker-password=<pass> \
-  --namespace=asdm-claworbit
+  --namespace=asdm-agentorbit
 
 # 查看 Pod 事件
-kubectl describe pod <pod-name> -n asdm-claworbit
+kubectl describe pod <pod-name> -n asdm-agentorbit
 ```
 
 ### PVC 绑定失败
@@ -369,13 +369,13 @@ kubectl describe pod <pod-name> -n asdm-claworbit
 **解决**:
 ```bash
 # 检查 PVC 状态
-kubectl get pvc -n asdm-claworbit
+kubectl get pvc -n asdm-agentorbit
 
 # 检查 StorageClass
 kubectl get storageclass
 
 # 检查 Pod 事件
-kubectl describe pod <pod-name> -n asdm-claworbit
+kubectl describe pod <pod-name> -n asdm-agentorbit
 
 # 手动测试 PVC 创建
 kubectl apply -f - <<EOF
@@ -383,7 +383,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: test-pvc
-  namespace: asdm-claworbit
+  namespace: asdm-agentorbit
 spec:
   accessModes: ["ReadWriteOnce"]
   storageClassName: managed-csi
@@ -400,7 +400,7 @@ EOF
 **解决**:
 ```bash
 # Azure AD token 通常 1 小时过期，重新获取凭据
-az aks get-credentials --resource-group asdm-claworbit-k8s-rg01 --name asdm-claworbit-cluster01 --overwrite-existing
+az aks get-credentials --resource-group asdm-agentorbit-k8s-rg01 --name asdm-agentorbit-cluster01 --overwrite-existing
 
 # 或使用 kubelogin 自动刷新
 kubelogin convert-kubeconfig --login azurecli
@@ -425,7 +425,7 @@ kubelogin convert-kubeconfig --login azurecli
 **解决**: 确保按顺序执行测试，或手动清理:
 ```bash
 # 清理所有 OpenClaw K8s 资源
-kubectl delete pod,service,pvc,pvc,configmap -l app=openclaw -n asdm-claworbit --ignore-not-found
+kubectl delete pod,service,pvc,pvc,configmap -l app=openclaw -n asdm-agentorbit --ignore-not-found
 
 # 重置 instances.json
 echo '{"instances":[]}' > server/data/instances.json

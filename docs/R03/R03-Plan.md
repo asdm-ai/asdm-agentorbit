@@ -47,17 +47,17 @@ R03 开发和测试使用 Azure AKS 集群作为 K8s 测试环境。
 
 | 项目 | 值 |
 |------|-----|
-| 集群名称 | asdm-claworbit-cluster01 |
+| 集群名称 | asdm-agentorbit-cluster01 |
 | 云平台 | Azure AKS |
 | 区域 | Southeast Asia |
-| 资源组 | asdm-claworbit-k8s-rg01 |
+| 资源组 | asdm-agentorbit-k8s-rg01 |
 | Kubernetes 版本 | v1.33.7 |
 | 节点数量 | 2 |
 | 节点 VM 类型 | agentpool（默认） |
 | 节点 OS | Ubuntu 22.04.5 LTS |
 | 容器运行时 | containerd 1.7.30 |
 | 默认 StorageClass | managed-csi（disk.csi.azure.com，WaitForFirstConsumer） |
-| API Server | `asdm-claworbit-cluster01-dns-imibhb63.hcp.southeastasia.azmk8s.io:443` |
+| API Server | `asdm-agentorbit-cluster01-dns-imibhb63.hcp.southeastasia.azmk8s.io:443` |
 | kubeconfig 路径 | `~/.kube/config`（已配置，可通过 kubectl 直接访问） |
 
 ### 可用 StorageClass
@@ -79,7 +79,7 @@ K8s 集群通过 imagePullSecrets 配置对私有 Docker Registry（`asdmimages.
 
 **配置步骤**：
 
-1. 创建 imagePullSecret：`kubectl create secret docker-registry regcred --docker-server=asdmimages.azurecr.io --docker-username=<user> --docker-password=<pass> --namespace=asdm-claworbit`
+1. 创建 imagePullSecret：`kubectl create secret docker-registry regcred --docker-server=asdmimages.azurecr.io --docker-username=<user> --docker-password=<pass> --namespace=asdm-agentorbit`
 2. 在 Pod 模板的 `imagePullSecrets` 中引用该 Secret（名称：`regcred`）
 3. Secret 与实例无关，全局只需创建一次
 
@@ -90,7 +90,7 @@ K8s 集群通过 imagePullSecrets 配置对私有 Docker Registry（`asdmimages.
 | 环境变量 | 说明 | 默认值 | 配置位置 |
 |----------|------|--------|----------|
 | `KUBECONFIG` | kubeconfig 文件路径 | `~/.kube/config` | Channel Server |
-| `K8S_NAMESPACE` | K8s 命名空间 | `asdm-claworbit` | Channel Server |
+| `K8S_NAMESPACE` | K8s 命名空间 | `asdm-agentorbit` | Channel Server |
 | `K8S_SKIP_TLS_VERIFY` | 跳过 K8s API Server TLS 验证 | `true` | Channel Server |
 | `OPENCLAW_IMAGE` | OpenClaw 容器镜像 | `asdmimages.azurecr.io/openclaw/asdm-openclaw:latest` | Channel Server |
 | `STORAGE_CLASS` | PVC StorageClass | `managed-csi` | Channel Server |
@@ -137,7 +137,7 @@ graph TB
     end
 
     subgraph K8sCluster["Kubernetes Cluster — R03 已实现"]
-        subgraph NS["Namespace: asdm-claworbit"]
+        subgraph NS["Namespace: asdm-agentorbit"]
             subgraph P1["Pod: openclaw-{id}"]
                 GW1["OpenClaw Gateway :18789"]
             end
@@ -229,7 +229,7 @@ graph TB
 
 浏览器通过 HTTP/WS 连接到 Channel Server，由 instance-proxy 和 instance-ws-proxy 通过 K8s API Server 的 Service Proxy 端点（`/api/v1/namespaces/{ns}/services/{svc}/proxy/`）转发到 K8s Pod 的 Gateway:18789。认证使用 kubeconfig 中的 token。
 
-**HTTP 代理目标 URL**：`https://{k8s-api-server}/api/v1/namespaces/{K8S_NAMESPACE}/services/openclaw-{instanceId}/proxy/{path}`（`K8S_NAMESPACE` 默认 `asdm-claworbit`）
+**HTTP 代理目标 URL**：`https://{k8s-api-server}/api/v1/namespaces/{K8S_NAMESPACE}/services/openclaw-{instanceId}/proxy/{path}`（`K8S_NAMESPACE` 默认 `asdm-agentorbit`）
 
 **WebSocket 代理目标 URL**：`wss://{k8s-api-server}/api/v1/namespaces/{K8S_NAMESPACE}/services/openclaw-{instanceId}/proxy/ws`
 
@@ -275,7 +275,7 @@ sequenceDiagram
     ISP->>IS: validateInstance(instanceId)
     IS-->>ISP: 实例信息<br/>type: "kubernetes"<br/>status: "running"
     ISP->>KM: getServiceProxyWsUrl(instanceId)
-    KM-->>ISP: wss://{api-server}/api/v1/namespaces/<br/>asdm-claworbit/services/<br/>openclaw-oc-m3abc123/proxy/ws
+    KM-->>ISP: wss://{api-server}/api/v1/namespaces/<br/>asdm-agentorbit/services/<br/>openclaw-oc-m3abc123/proxy/ws
     ISP->>KM: getAuthToken()
     KM-->>ISP: Bearer token
     ISP->>AS: WebSocket Upgrade<br/>Authorization: Bearer {token}
@@ -324,7 +324,7 @@ sequenceDiagram
     IP->>IS: validateInstance(instanceId)
     IS-->>IP: 实例信息<br/>type: "kubernetes"<br/>status: "running"
     IP->>KM: getServiceProxyUrl(instanceId, "/healthz")
-    KM-->>IP: https://{api-server}/api/v1/namespaces/<br/>asdm-claworbit/services/<br/>openclaw-oc-m3abc123/proxy/healthz
+    KM-->>IP: https://{api-server}/api/v1/namespaces/<br/>asdm-agentorbit/services/<br/>openclaw-oc-m3abc123/proxy/healthz
     IP->>AS: HTTP GET<br/>Authorization: Bearer {token}
     Note over IP,AS: K8s API Server 验证 token 和 RBAC 权限
     AS->>GW: 转发到 Service → Pod
@@ -360,7 +360,7 @@ sequenceDiagram
 | 环境变量 | 说明 | 默认值 |
 |----------|------|--------|
 | `KUBECONFIG` | kubeconfig 文件路径 | `~/.kube/config` |
-| `K8S_NAMESPACE` | 目标命名空间 | `asdm-claworbit` |
+| `K8S_NAMESPACE` | 目标命名空间 | `asdm-agentorbit` |
 | `K8S_API_SERVER` | K8s API Server 地址（可选，kubeconfig 中已包含） | 从 kubeconfig 读取 |
 | `K8S_SKIP_TLS_VERIFY` | 跳过 TLS 证书验证 | `true`（开发/测试环境） |
 
@@ -384,9 +384,9 @@ Service 资源：名称为 `openclaw-{instanceId}`，selector 匹配 `app: openc
 | 4 | `server/src/__tests__/services/k8s-manager.test.ts` | 2.1 | ✅ | K8s 客户端单元测试（mock K8s API，50 个测试用例） |
 | 5 | `server/src/__tests__/services/k8s-integration.test.ts` | 2.2 | ✅ | 端到端 K8s 实例生命周期测试（守护进程模式） |
 | 6 | `server/src/__tests__/services/k8s-gateway.test.ts` | 2.3 | ✅ | Gateway WebSocket 通信测试（守护进程模式） |
-| 7 | `asdm-claworbit/docs/R03/R03-Phase1-Implementation.md` | Phase 1 | ❌ 未创建 | Phase 1 实施文档（代码细节见 k8s-manager.ts） |
-| 8 | `asdm-claworbit/docs/R03/R03-Phase1-TestReport.md` | Phase 1 | ❌ 未创建 | Phase 1 测试报告（测试结果合并至 Phase 2 报告） |
-| 9 | `asdm-claworbit/docs/R03/R03-Phase2-TestReport.md` | Phase 2 | ✅ | Phase 2 测试报告 |
+| 7 | `asdm-agentorbit/docs/R03/R03-Phase1-Implementation.md` | Phase 1 | ❌ 未创建 | Phase 1 实施文档（代码细节见 k8s-manager.ts） |
+| 8 | `asdm-agentorbit/docs/R03/R03-Phase1-TestReport.md` | Phase 1 | ❌ 未创建 | Phase 1 测试报告（测试结果合并至 Phase 2 报告） |
+| 9 | `asdm-agentorbit/docs/R03/R03-Phase2-TestReport.md` | Phase 2 | ✅ | Phase 2 测试报告 |
 
 ### 修改文件（8 个）
 
@@ -448,7 +448,7 @@ Service 资源：名称为 `openclaw-{instanceId}`，selector 匹配 `app: openc
 
 - 从 `KUBECONFIG` 环境变量或默认路径 `~/.kube/config` 加载 kubeconfig
 - 从 kubeconfig 中读取 API Server 地址、认证 token、CA 证书
-- 自动加载 `K8S_NAMESPACE` 环境变量（默认 `asdm-claworbit`）
+- 自动加载 `K8S_NAMESPACE` 环境变量（默认 `asdm-agentorbit`）
 
 **Pod 状态映射**：
 
@@ -624,7 +624,7 @@ Service 资源：名称为 `openclaw-{instanceId}`，selector 匹配 `app: openc
 
 #### 任务 2.2: 集成测试
 
-在 AKS 测试集群（asdm-claworbit-cluster01）上执行端到端实例生命周期测试。
+在 AKS 测试集群（asdm-agentorbit-cluster01）上执行端到端实例生命周期测试。
 
 **测试流程**（参考 R02 测试体系，实际实现 18 步，含 setup/cleanup/consistency check）：
 

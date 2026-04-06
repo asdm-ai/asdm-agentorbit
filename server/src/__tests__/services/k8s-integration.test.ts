@@ -197,7 +197,7 @@ async function runTestStep(name: string, testFn: () => Promise<void>): Promise<b
 
 async function kubectlDeleteResources(label: string) {
   try {
-    await execAsync(`kubectl delete pod,service,pvc,configmap -l ${label} -n asdm-claworbit --ignore-not-found --grace-period=5 --timeout=30s`, 35000);
+    await execAsync(`kubectl delete pod,service,pvc,configmap -l ${label} -n asdm-agentorbit --ignore-not-found --grace-period=5 --timeout=30s`, 35000);
     logger.info(`  Cleaned up K8s resources with label ${label}`);
   } catch (e: any) {
     logger.warn(`  K8s cleanup failed: ${e.message}`);
@@ -206,7 +206,7 @@ async function kubectlDeleteResources(label: string) {
 
 async function kubectlGetResources(resourceType: string) {
   try {
-    const output = await execAsync(`kubectl get ${resourceType} -l app=openclaw -n asdm-claworbit -o name 2>/dev/null`, 10000);
+    const output = await execAsync(`kubectl get ${resourceType} -l app=openclaw -n asdm-agentorbit -o name 2>/dev/null`, 10000);
     return output.trim().split('\n').filter(Boolean);
   } catch {
     return [];
@@ -374,7 +374,7 @@ async function runTests() {
       try {
         const podName = `openclaw-${instanceId1}`;
         const configCheck = await execAsync(
-          `kubectl exec ${podName} -n asdm-claworbit -- ls /home/node/.openclaw/openclaw.json 2>/dev/null`,
+          `kubectl exec ${podName} -n asdm-agentorbit -- ls /home/node/.openclaw/openclaw.json 2>/dev/null`,
           10000
         );
         if (!configCheck.includes('openclaw.json')) {
@@ -384,7 +384,7 @@ async function runTests() {
 
         // Verify workspace directory
         const workspaceCheck = await execAsync(
-          `kubectl exec ${podName} -n asdm-claworbit -- ls -la /home/node/workspace/ 2>/dev/null`,
+          `kubectl exec ${podName} -n asdm-agentorbit -- ls -la /home/node/workspace/ 2>/dev/null`,
           10000
         );
         logger.info(`  Workspace directory: ${workspaceCheck.split('\n')[0] || '(empty)'}`);

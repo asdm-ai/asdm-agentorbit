@@ -1,7 +1,7 @@
 {
-  "name": "asdm-claworbit",
+  "name": "asdm-agentorbit",
   "version": "0.1.0",
-  "description": "ASDM ClawOrbit - Web and Server monorepo",
+  "description": "ASDM AgentOrbit - Web and Server monorepo",
   "private": true,
   "scripts": {
     "predev": "bash cleanup.sh",

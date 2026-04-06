@@ -1,7 +1,7 @@
 {
-  "name": "asdm-claworbit-server",
+  "name": "asdm-agentorbit-server",
   "version": "1.0.0",
-  "description": "ASDM ClawOrbit Server - Express + TypeScript backend",
+  "description": "ASDM AgentOrbit Server - Express + TypeScript backend",
   "main": "dist/index.js",
   "scripts": {
     "predev": "bash cleanup.sh",

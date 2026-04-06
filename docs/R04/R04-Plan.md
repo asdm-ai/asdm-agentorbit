@@ -131,7 +131,7 @@ graph TB
 | name | string | ✅ | 显示名称，如"生产 K8s 集群" |
 | type | string | ✅ | 固定值 `kubernetes` |
 | kubeconfigContent | string | ✅ | kubeconfig 文件内容（YAML 文本） |
-| namespace | string | ❌ | 默认命名空间，默认 `asdm-claworbit` |
+| namespace | string | ❌ | 默认命名空间，默认 `asdm-agentorbit` |
 | skipTlsVerify | boolean | ❌ | 跳过 TLS 验证，默认 `true` |
 | isDefault | boolean | ❌ | 是否为默认 K8s 集群 |
 | status | string | ❌ | 连接状态：`connected` / `disconnected` / `error` |
@@ -587,9 +587,9 @@ graph TB
 
 | 配置项 | 值 |
 |--------|-----|
-| 镜像 | asdmimages.azurecr.io/claworbit/asdm-claworbit-web |
+| 镜像 | asdmimages.azurecr.io/agentorbit/asdm-agentorbit-web |
 | 端口映射 | 5183:5183 |
-| 依赖 | asdm-claworbit-server（需 healthy） |
+| 依赖 | asdm-agentorbit-server（需 healthy） |
 | 数据卷 | uploads-data → /app/uploads |
 | 重启策略 | unless-stopped |
 | 健康检查 | wget -qO- http://localhost:5183/ > /dev/null || exit 1，间隔 30s，超时 5s，重试 3 次 |
@@ -598,7 +598,7 @@ graph TB
 
 | 配置项 | 值 |
 |--------|-----|
-| 镜像 | asdmimages.azurecr.io/claworbit/asdm-claworbit-server |
+| 镜像 | asdmimages.azurecr.io/agentorbit/asdm-agentorbit-server |
 | 暴露端口 | 3001（仅内部访问） |
 | 环境变量 | 通过 env_file 加载 ./server/.env |
 | 数据卷 | instances-data → /app/server/data |
@@ -619,7 +619,7 @@ graph TB
 
 | 配置 | 值 |
 |------|-----|
-| 网络名称 | claworbit-net |
+| 网络名称 | agentorbit-net |
 
 #### 交付物
 
@@ -688,7 +688,7 @@ graph TB
 
 | 场景 | 命令 |
 |------|------|
-| 基本部署（默认启用本机 Docker 模式） | curl -fsSL https://raw.githubusercontent.com/asdm-claworbit/main/deploy.sh \| bash |
+| 基本部署（默认启用本机 Docker 模式） | curl -fsSL https://raw.githubusercontent.com/asdm-agentorbit/main/deploy.sh \| bash |
 | 指定版本和端口 | bash deploy.sh --version v1.0.0 --port 8080 |
 | 仅 Web + Server 部署（不挂载 Docker Socket） | bash deploy.sh --no-docker |
 | 静默部署（CI/CD 场景） | bash deploy.sh --skip-check --non-interactive |
