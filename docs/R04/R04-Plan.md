@@ -66,6 +66,10 @@ graph TB
 
 | Phase | 任务 | 状态 | 交付物 |
 |-------|------|------|--------|
+| **Phase 0** | **前置修复与增强（release-r02 后）** | 🔶 进行中 | |
+| | 任务 0.1: 实例切换问题修复 | ✅ 已完成 | WebSocket 时序修复、会话隔离、自动选择增强 |
+| | 任务 0.2: 聊天与实例管理 UX 增强 | ✅ 已完成 | LoadingOverlay、useInstance 重构、chatStore 优化 |
+| | 任务 0.3: 部署配置调优 | ✅ 已完成 | docker-compose.yml、nginx.conf 更新 |
 | **Phase 1** | **可配置性改进** | ⏳ 待开始 | |
 | | 任务 1.1: 基础设施配置数据模型与存储 | ⏳ 待开始 | 类型定义、存储层（Docker 主机 + K8s 集群） |
 | | 任务 1.2: 基础设施管理 API | ⏳ 待开始 | RESTful CRUD 端点 + 测试连接 |
@@ -84,6 +88,141 @@ graph TB
 | | 任务 3.3: 配置参考手册 | ⏳ 待开始 | docs/handbook/config-reference.md |
 
 **状态说明：** ✅ 已完成 | 🔶 部分完成 | ⏳ 待开始
+
+---
+
+## Phase 0: 前置修复与增强（release-r02 后增量）
+
+> **说明**：本阶段为 release-r02 发布后发现的紧急修复和用户体验增强，为后续 R04 核心功能的开发奠定基础。
+
+### 任务 0.1: 实例切换问题修复
+
+**提交**: `b20b505` fix(web): resolve instance switching issues
+
+#### 问题描述
+
+在 K8s/Docker 实例间切换时发现多个关键 Bug：
+
+| 问题 | 根因 | 影响 |
+|------|------|------|
+| WebSocket 时序错误 | `switchMode()` 在 WS 连接建立前就返回新客户端 | 切换实例后执行会话操作时报 "WebSocket manually disconnected" 错误 |
+| 重复连接问题 | 同一实例被连接 3 次（init + useEffect + StrictMode） | 资源浪费，连接状态混乱 |
+| 会话数据混用 | `fetchGatewaySessions()` 错误地合并新旧实例会话 | 切换实例后显示其他实例的会话 |
+| 自动选择逻辑不当 | 选择"最近更新的会话"而非"第一个" | 用户期望的行为不符 |
+
+#### 修复方案
+
+**WebSocket 时序修复**：
+```
+switchMode() → waitForOpen() → verify → operate
+```
+强制顺序执行，确保 WebSocket 连接就绪后再执行操作。
+
+**重复连接防护**：
+```typescript
+// connectToInstance() 中新增检查
+if (isConnected && lastConnectedInstanceIdRef.current === instanceId) {
+  return; // 已连接同一实例，跳过
+}
+```
+
+**会话数据隔离**：
+- 区分 `isRefresh`（刷新）和 `new-instance-load`（切换实例）
+- 切换实例时完全替换会话列表，而非合并
+
+**自动选择增强**：
+- 改为选择列表中第一个/top 的会话
+- 每次加载新实例都自动选择并加载历史消息
+
+#### 变更文件
+
+| 文件 | 变更内容 |
+|------|----------|
+| web/src/hooks/useInstance.ts | 重构 connectToInstance()，添加顺序执行和防重连逻辑 |
+| web/src/stores/chatStore.ts | 添加 refresh detection，改进 auto-select 和 session 替换逻辑 |
+
+### 任务 0.2: 聊天与实例管理 UX 增强
+
+**提交**: `526bebb` feat(chat): enhance instance management and chat UX
+
+#### 增强内容
+
+| 增强项 | 说明 |
+|--------|------|
+| LoadingOverlay 组件 | 新增全局异步操作反馈组件，提供 loading/error/success 状态展示 |
+| useInstance Hook 重构 | 改进 loading/error 状态管理，优化轮询逻辑，清理 stale WebSocket 引用 |
+| 消息合并策略 | 将消息合并从 MessageList 移至 chatStore（单一数据源） |
+| SessionList 重构 | 清理状态处理，改善空状态展示 |
+| InstanceManagerPage 优化 | 改进实例卡片状态展示和交互 |
+| ChatPage 增强 | 改善会话选择和消息加载流程 |
+
+#### 新增组件
+
+**web/src/components/ui/LoadingOverlay.tsx**
+
+通用的异步操作覆盖层组件：
+
+```typescript
+interface LoadingOverlayProps {
+  visible: boolean;
+  message?: string;
+  status?: 'loading' | 'error' | 'success';
+  onRetry?: void;
+}
+```
+
+使用场景：
+- 实例创建/启动/停止过程中的状态反馈
+- WebSocket 连接中的等待提示
+- 操作失败的错误展示和重试入口
+
+#### 变更文件清单
+
+| # | 文件路径 | 变更类型 | 说明 |
+|---|----------|----------|------|
+| 1 | web/src/components/ui/LoadingOverlay.tsx | **新增** | 异步操作反馈组件 |
+| 2 | web/src/hooks/useInstance.ts | 修改 | +196/-18 行，状态管理和轮询逻辑优化 |
+| 3 | web/src/stores/chatStore.ts | 修改 | +23/-1 行，消息合并和会话选择优化 |
+| 4 | web/src/components/chat/MessageList.tsx | 修改 | +23/-23 行，移除合并逻辑至 store |
+| 5 | web/src/components/chat/SessionList.tsx | 修改 | +61/-35 行，状态处理重构 |
+| 6 | web/src/pages/ChatPage.tsx | 修改 | +77/-15 行，会话加载和展示增强 |
+| 7 | web/src/pages/InstanceManagerPage.tsx | 修改 | +83/-45 行，实例状态展示优化 |
+
+### 任务 0.3: 部署配置调优
+
+**提交**: 包含在 `b20b505` 中
+
+#### 配置变更
+
+| 文件 | 变更内容 | 目的 |
+|------|----------|------|
+| docker-compose.yml | 服务配置调整 | 优化容器资源分配和依赖关系 |
+| web/nginx.conf | Nginx 配置更新 | 改进反向代理和静态文件服务 |
+| server/src/services/k8s-manager.ts | K8s 连接参数调整 | 适配不同集群环境 |
+| package.json / server/package.json | 版本号更新 | 同步版本标识 |
+
+#### 测试同步更新
+
+以下测试文件已同步更新以适配代码变更：
+
+| 测试文件 | 变更内容 |
+|----------|----------|
+| server/src/__tests__/services/k8s-gateway.test.ts | K8s Gateway 测试用例更新 |
+| server/src/__tests__/services/k8s-integration.test.ts | K8s 集成测试适配 |
+
+### 文档同步更新
+
+**提交**: `c885468` docs(product): add WebIDE, file manager, and multi-agent orchestration
+
+| 文档 | 更新内容 |
+|------|----------|
+| docs/Planning/AgentOrbit-Product-Overview.md | 新增 WebIDE、文件管理器、多 Agent 编排规划 |
+| docs/Planning/AgentOrbit-Testing-Overview.md | 测试概览更新 |
+| docs/Planning/GTM/asdm-claworbit-product-plan.md | GTM 产品计划更新 |
+| docs/R03/R03-Phase2-TestGuide.md | R03 测试指南更新 |
+| docs/R03/R03-Phase2-TestReport.md | R03 测试报告更新 |
+| docs/R03/R03-Plan.md | R03 计划文档同步 |
+| docs/R04/R04-Plan.md | 本文档更新（当前） |
 
 ---
 
