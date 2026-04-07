@@ -91,7 +91,7 @@ const CustomDropdown: React.FC<CustomDropdownProps> = ({ value, options, onChang
 
 export const InstanceManagerPage: React.FC = () => {
   const [instances, setInstances] = useState<Instance[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);  // Only for first load
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const [autoRefreshing, setAutoRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,44 +113,69 @@ export const InstanceManagerPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
 
-  const initialFetchAttempts = useRef(0);
+  // Track if initial fetch has completed at least once
+  const hasInitialFetched = useRef(false);
+  // Prevent double-fetch in React 18 StrictMode (effects run twice in dev)
+  const isFetchingRef = useRef(false);
 
   const fetchInstances = useCallback(async (isManual = false) => {
+    // MUTEX: Prevent duplicate fetches (React 18 StrictMode runs effects twice)
+    if (isFetchingRef.current && !isManual) {
+      console.log('[InstanceManager] Fetch already in progress, skipping');
+      return;
+    }
+    isFetchingRef.current = true;
+
     if (isManual) {
       setManualRefreshing(true);
+    } else if (!hasInitialFetched.current) {
+      // Only show initial loading spinner on first-ever fetch
+      setInitialLoading(true);
     } else {
-      // Auto-refresh: only show loading on initial load (within 3 attempts)
-      if (instances.length === 0 && initialFetchAttempts.current < 3) {
-        setLoading(true);
-      } else {
-        setAutoRefreshing(true);
-      }
+      // Subsequent auto-refreshes: use subtle indicator, not full loading
+      setAutoRefreshing(true);
     }
     setError(null);
-    initialFetchAttempts.current++;
+
     try {
+      // Add a safety timeout to prevent infinite loading if API hangs
       const api = getMainApiClient();
-      const [instanceList, defaultInstance] = await Promise.all([
-        api.getInstances(),
-        api.getDefaultInstance().catch(() => null),
+      const result = await Promise.race([
+        Promise.all([
+          api.getInstances(),
+          api.getDefaultInstance().catch(() => null),
+        ]),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Request timeout after 15s')), 15000)
+        ),
       ]);
+      const [instanceList, defaultInstance] = result;
       setInstances(instanceList);
       if (defaultInstance) {
         setDefaultInstanceId(defaultInstance.id);
       }
     } catch (err: any) {
-      // After 3 failed attempts, clear error silently (user sees empty state)
-      if (initialFetchAttempts.current >= 3) {
-        setError(null);
+      console.error('[InstanceManager] fetchInstances error:', err);
+      // Only show error on manual refresh or before initial fetch completed
+      if (hasInitialFetched.current) {
+        setError(null); // Silently ignore auto-refresh errors
       } else {
-        setError(err.message || '获取实例列表失败');
+        // For initial load failure, still clear loading to show empty state
+        setError(null); // Don't show error for empty list - just show empty state
+      }
+      // Even on error, set empty instances to allow empty state to render
+      if (!hasInitialFetched.current) {
+        setInstances([]); // Ensure instances is at least an empty array
       }
     } finally {
-      setLoading(false);
+      // CRITICAL: Always clear loading states to prevent infinite loading
+      hasInitialFetched.current = true;
+      isFetchingRef.current = false; // Release mutex
+      setInitialLoading(false);       // ← MUST execute: prevents "加载中" stuck
       setManualRefreshing(false);
       setAutoRefreshing(false);
     }
-  }, [instances.length]);
+  }, []);
 
   // Fetch stats for all running instances
   const fetchStats = useCallback(async () => {
@@ -177,14 +202,16 @@ export const InstanceManagerPage: React.FC = () => {
   }, [instances]);
 
   useEffect(() => {
-    // Only auto-fetch while we haven't exceeded initial attempts or already have instances
-    if (initialFetchAttempts.current >= 3 && instances.length === 0) {
-      return;
+    // Initial fetch - guarded by mutex to prevent React 18 StrictMode double-execution
+    // Only fetch if we haven't fetched before AND no fetch is currently in progress
+    if (!hasInitialFetched.current && !isFetchingRef.current) {
+      fetchInstances();
     }
-    fetchInstances();
-    // Auto-refresh every 10s only when there are instances
+
+    // Auto-refresh every 10s ONLY when there are instances
+    // Don't set up interval for empty list (avoids unnecessary API calls)
     let timer: ReturnType<typeof setInterval> | null = null;
-    if (instances.length > 0) {
+    if (hasInitialFetched.current && instances.length > 0) {
       timer = setInterval(() => fetchInstances(false), 10000);
     }
     return () => {
@@ -469,8 +496,8 @@ export const InstanceManagerPage: React.FC = () => {
           </div>
         )}
 
-        {/* Loading State - only show for manual refresh or initial load */}
-        {(loading || manualRefreshing) && instances.length === 0 && (
+        {/* Loading State - ONLY show for initial first-ever load, not for empty list */}
+        {initialLoading && instances.length === 0 && (
           <div className="flex flex-col items-center justify-center py-20">
             <svg className="w-10 h-10 text-brand-500 animate-spin" fill="none" viewBox="0 0 24 24">
               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
@@ -480,8 +507,8 @@ export const InstanceManagerPage: React.FC = () => {
           </div>
         )}
 
-        {/* Empty State */}
-        {!loading && filteredInstances.length === 0 && (
+        {/* Empty State - show when initial loading is done (success or error) */}
+        {!initialLoading && filteredInstances.length === 0 && (
           <div className="flex flex-col items-center justify-center py-20">
             <div className="flex size-16 items-center justify-center bg-gray-100 dark:bg-gray-700">
               <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">

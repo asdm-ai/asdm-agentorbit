@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import type { Message } from '../../types/chat';
 import { MessageItem } from './MessageItem';
 import { ChatIcon } from '../../icons';
@@ -79,22 +79,11 @@ export const MessageList: React.FC<MessageListProps> = ({ messages }) => {
     scrollToBottom(true);
   }, []);
 
-  // Merge consecutive messages with the same role to avoid duplicate role headers
-  const mergedMessages = useMemo(() => {
-    if (messages.length === 0) return [];
-    const result: Message[] = [];
-    for (const msg of messages) {
-      const prev = result[result.length - 1];
-      if (prev && prev.role === msg.role) {
-        prev.content += (prev.content ? '\n\n' : '') + msg.content;
-      } else {
-        result.push({ ...msg });
-      }
-    }
-    return result;
-  }, [messages]);
+  // NOTE: Messages are now pre-merged at the store layer (chatStore.addMessage and
+  // selectGatewaySession both merge consecutive same-role messages), so we render
+  // `messages` directly without additional merging here.
 
-  if (mergedMessages.length === 0) {
+  if (messages.length === 0) {
     return (
       <div className="flex-1 overflow-y-auto flex items-center justify-center">
         <div className="text-center px-4">
@@ -127,7 +116,7 @@ export const MessageList: React.FC<MessageListProps> = ({ messages }) => {
       onMouseLeave={handleMouseLeave}
       onWheel={handleWheel}
     >
-      {mergedMessages.map((message, index) => (
+      {messages.map((message, index) => (
         <MessageItem key={`${message.id}-${index}`} message={message} />
       ))}
       <div ref={messagesEndRef} className="h-4" />

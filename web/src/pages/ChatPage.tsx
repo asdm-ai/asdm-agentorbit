@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChatContainer } from '../components/chat/ChatContainer';
 import { MessageList } from '../components/chat/MessageList';
 import { MessageInput } from '../components/chat/MessageInput';
 import { InstanceSwitcher } from '../components/chat/InstanceSwitcher';
 import { SessionList } from '../components/chat/SessionList';
+import { LoadingOverlay } from '../components/ui/LoadingOverlay';
 import { useChat } from '../hooks/useChat';
 import { useChatStore } from '../stores/chatStore';
 import { useInstance } from '../hooks/useInstance';
@@ -30,13 +31,48 @@ export interface ChatPageProps {}
 export const ChatPage: React.FC<ChatPageProps> = () => {
   const { sendMessage, isLoading, isStreaming } = useChat();
   const { currentSession, createSession, currentSessionId, sessionsLoaded, _activeWsClient } = useChatStore();
-
-  useInstance({
+  
+  // Instance management with loading states
+  const { 
+    currentInstance, 
+    instances,
+    isSwitching: isInstanceSwitching, 
+    isConnecting: isInstanceConnecting 
+  } = useInstance({
     onSwitch: (instance) => {
+      // NOTE: clearForInstanceSwitch() is already called inside useInstance.switchInstance()
+      // before this callback fires. No need to call it again here.
       console.log('[ChatPage] Instance switched:', instance.name);
     },
     autoConnect: true,
   });
+
+  // Determine loading states
+  // Don't show loading when there are no instances (instances list is empty)
+  const hasInstances = instances.length > 0;
+  const isInstanceConnectingOrSwitching = hasInstances && (isInstanceSwitching || isInstanceConnecting);
+  // Show sessions loading when: 
+  // - We have instances AND
+  // - We're either connecting/switching OR have an active WS client but sessions not loaded yet
+  const isSessionsLoading = hasInstances && (
+    isInstanceConnectingOrSwitching || 
+    (!!_activeWsClient && !sessionsLoaded)
+  );
+  const isPageLoading = isInstanceConnectingOrSwitching || isSessionsLoading;
+  
+  // Loading text based on current operation
+  const getLoadingText = () => {
+    if (isInstanceSwitching) {
+      return `正在切换到 ${currentInstance?.name || '实例'}...`;
+    }
+    if (isInstanceConnecting) {
+      return `正在连接到 ${currentInstance?.name || '实例'}...`;
+    }
+    if (isSessionsLoading) {
+      return '正在加载会话列表...';
+    }
+    return '加载中...';
+  };
 
   // Session sidebar state
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -46,6 +82,12 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
     const params = new URLSearchParams(window.location.search);
     const embedding = params.get('embedding');
     return embedding === 'true' || embedding === '1';
+  }, []);
+
+  // Pick a hero text pair once and cache it (avoid re-randomizing on every render)
+  const heroText = useMemo(() => {
+    const idx = Math.floor(Math.random() * heroTexts.length);
+    return heroTexts[idx];
   }, []);
 
   // 初始化时创建默认会话
@@ -60,14 +102,14 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
     }
   }, [currentSessionId, createSession, sessionsLoaded, _activeWsClient]);
 
-  const handleSendMessage = async (content: string, attachments?: Attachment[]) => {
+  const handleSendMessage = useCallback(async (content: string, attachments?: Attachment[]) => {
     await sendMessage(content, attachments || [], {
       onComplete: () => {},
       onError: (error) => {
-        console.error('发送消息失败:', error);
+        console.error('Failed to send message:', error);
       },
     });
-  };
+  }, [sendMessage]);
 
   const messageCount = currentSession?.messages?.length || 0;
 
@@ -89,8 +131,8 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
 
   return (
     <div className="flex flex-col h-full w-full min-w-0 overflow-hidden">
-      {/* Hero Header Section */}
-      <div className="relative overflow-visible bg-gradient-to-br from-brand-100 via-brand-50 to-purple-100 dark:from-brand-900/40 dark:via-brand-800/30 dark:to-purple-900/40">
+      {/* Hero Header Section - Always accessible for instance switching (higher z-index than loading overlay) */}
+      <div className="relative overflow-visible bg-gradient-to-br from-brand-100 via-brand-50 to-purple-100 dark:from-brand-900/40 dark:via-brand-800/30 dark:to-purple-900/40" style={{ zIndex: 60 }}>
         {/* Background decoration */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <div className="absolute -top-40 -right-40 w-80 h-80 bg-white/40 blur-3xl" />
@@ -103,10 +145,10 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
             {/* Left side - Title */}
             <div className="flex-1 min-w-0">
               <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
-                {heroTexts[Math.floor(Math.random() * heroTexts.length)].title}
+                {heroText.title}
               </h1>
               <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
-                {heroTexts[Math.floor(Math.random() * heroTexts.length)].desc}
+                {heroText.desc}
               </p>
             </div>
 
@@ -122,6 +164,8 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
               {/* Instance Switcher */}
               <InstanceSwitcher
                 onSwitch={(instance) => {
+                  // NOTE: clearForInstanceSwitch() is already called inside useInstance.switchInstance()
+                  // before this callback fires. No need to call it again here.
                   console.log('[ChatPage] Instance switched:', instance.name);
                 }}
               />
@@ -132,14 +176,21 @@ export const ChatPage: React.FC<ChatPageProps> = () => {
 
       {/* Chat Content with sidebar */}
       <div className="flex-1 overflow-hidden flex flex-row bg-gray-50 dark:bg-gray-900">
-        {/* Session sidebar */}
+        {/* Session sidebar - always interactive, never blocked by loading overlay */}
         <SessionList
           open={sidebarOpen}
           onToggle={() => setSidebarOpen((v) => !v)}
         />
 
-        {/* Main chat area */}
-        <div className="flex-1 min-w-0 flex flex-col">
+        {/* Main chat area - loading overlay only covers this section */}
+        <div className="flex-1 min-w-0 flex flex-col relative">
+          {/* Loading overlay for chat messages area (session list remains accessible) */}
+          <LoadingOverlay
+            visible={isPageLoading}
+            text={getLoadingText()}
+            fullscreen={false}
+          />
+
           <ChatContainer>
             <MessageList messages={currentSession?.messages || []} />
             <MessageInput

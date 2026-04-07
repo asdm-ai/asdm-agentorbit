@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState, useMemo } from 'react';
 import { useChatStore } from '../../stores/chatStore';
 import { useInstanceStore } from '../../stores/instanceStore';
 import { getChatService } from '../../services/chatService';
@@ -130,24 +130,26 @@ export const SessionList: React.FC<SessionListProps> = ({ open, onToggle }) => {
     }
   }, [hasGateway, wsClient, deleteGatewaySession]);
 
-  // Filter out heartbeat and cron sessions
-  const filteredSessions = sessions.filter((session) => {
-    if (session.gatewayKey) {
-      const lowerKey = session.gatewayKey.toLowerCase();
-      
-      // Check for heartbeat sessions by key pattern
-      if (lowerKey.endsWith(':heartbeat') || 
-          /cron:[^:]+:run:/.test(lowerKey) ||
-          // Also filter out known heartbeat session patterns like "agent:main:main"
-          lowerKey === 'agent:main:main') {
-        return false;
-      }
-    }
-    return true; // Keep non-Gateway sessions
-  });
+  // Filter out heartbeat and cron sessions, then sort by updatedAt (most recent first)
+  const sortedSessions = useMemo(() => {
+    return sessions
+      .filter((session) => {
+        if (session.gatewayKey) {
+          const lowerKey = session.gatewayKey.toLowerCase();
+          if (lowerKey.endsWith(':heartbeat') ||
+              /cron:[^:]+:run:/.test(lowerKey) ||
+              lowerKey === 'agent:main:main') {
+            return false;
+          }
+        }
+        return true;
+      })
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }, [sessions]);
 
-  // Sort sessions by updatedAt (most recent first)
-  const sortedSessions = [...filteredSessions].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  // Enhanced loading state for better user feedback
+  const isLoadingState = !sessionsLoaded && hasGateway;
+  const isEmptyState = sessionsLoaded && sortedSessions.length === 0;
 
   if (!open) {
     // Collapsed: show just a toggle button
@@ -190,18 +192,24 @@ export const SessionList: React.FC<SessionListProps> = ({ open, onToggle }) => {
 
       {/* Session list */}
       <div className="flex-1 overflow-y-auto py-1">
-        {!sessionsLoaded && hasGateway ? (
-          <div className="flex items-center justify-center py-8">
-            <span className="text-xs text-gray-400">加载中...</span>
+        {isLoadingState ? (
+          // Enhanced loading state with animation
+          <div className="flex flex-col items-center justify-center py-8">
+            <div className="relative mb-3">
+              <div className="w-6 h-6 border-3 border-gray-200 dark:border-gray-600 rounded-full" />
+              <div className="absolute top-0 left-0 w-6 h-6 border-3 border-transparent border-t-brand-500 rounded-full animate-spin" />
+            </div>
+            <span className="text-xs text-gray-400">正在加载会话列表...</span>
           </div>
-        ) : sortedSessions.length === 0 ? (
+        ) : isEmptyState ? (
+          // Enhanced empty state
           <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
             <ChatIcon className="w-8 h-8 text-gray-300 dark:text-gray-600 mb-2" />
             <span className="text-xs text-gray-400 dark:text-gray-500">暂无会话</span>
             <button
               onClick={handleNewSession}
               disabled={!canStartNewConversation}
-              className={`mt-3 text-xs ${canStartNewConversation ? 'text-brand-600 dark:text-brand-400 hover:underline' : 'text-gray-400 dark:text-gray-500 cursor-not-allowed'}`}
+              className={`mt-3 text-xs ${canStartNewConversation ? 'text-brand-600 dark:text-brand-400 hover:underline transition-colors' : 'text-gray-400 dark:text-gray-500 cursor-not-allowed'}`}
               title={canStartNewConversation ? "开始新对话" : "请先选择并连接到运行中的实例"}
             >
               开始新对话
@@ -245,7 +253,12 @@ export const SessionList: React.FC<SessionListProps> = ({ open, onToggle }) => {
 
                   {/* Loading indicator */}
                   {isLoading && (
-                    <div className="shrink-0 w-4 h-4 border-2 border-gray-300 border-t-brand-500 rounded-full animate-spin" />
+                    <div className="shrink-0 flex items-center justify-center">
+                      <div className="relative w-4 h-4">
+                        <div className="w-4 h-4 border-2 border-gray-200 dark:border-gray-600 rounded-full" />
+                        <div className="absolute top-0 left-0 w-4 h-4 border-2 border-transparent border-t-brand-500 rounded-full animate-spin" />
+                      </div>
+                    </div>
                   )}
 
                   {/* Delete button */}

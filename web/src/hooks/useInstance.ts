@@ -68,15 +68,39 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
   const { connectionMode, setApiBaseUrl, setGatewayToken } = useSettingsStore();
   const { clearForInstanceSwitch, fetchGatewaySessions, subscribeGatewaySessions } = useChatStore();
 
-  // 连接状态
+  // 连接状态 (for UI rendering)
   const [isConnected, setIsConnected] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
 
-  // 用于防止重复连接的标记
+  // Used to prevent duplicate connections from concurrent effect runs
+  // In React 18 StrictMode, effects run twice in dev, so we need a strong guard.
   const connectingInstanceIdRef = useRef<string | null>(null);
 
-  // Track the last instance ID we connected to, to detect switches
+  // Track the last instance ID we successfully connected to
   const lastConnectedInstanceIdRef = useRef<string | null>(null);
+  
+  // Force reconnect flag: when set to an instance ID, the NEXT connectToInstance call 
+  // for that instance will bypass the "already connected" check and do a full reconnection.
+  const forceReconnectIdRef = useRef<string | null>(null);
+  
+  // Synchronous connection state for post-mutex checks.
+  // React state updates are async and batched, so we use a ref for immediate reads.
+  const isConnectedRef = useRef(false);
+
+  /**
+   * Check if a connection is already in progress for the given instance.
+   * This prevents duplicate connections from concurrent effect executions.
+   */
+  const isConnectionInProgress = useCallback((instanceId: string): boolean => {
+    return connectingInstanceIdRef.current === instanceId;
+  }, []);
+
+  /**
+   * Mark a connection as started or finished for the given instance.
+   */
+  const setConnectionState = useCallback((instanceId: string | null) => {
+    connectingInstanceIdRef.current = instanceId;
+  }, []);
 
   // 过滤运行中的实例
   const runningInstances = instances.filter((i) => i.status === 'running');
@@ -151,24 +175,39 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
       console.warn('[useInstance] Instance not found in store, skipping connection:', instance.id);
       return false;
     }
-    // Use the freshest instance data from store (port may have changed after recreation)
+
     const targetInstance = storeInstance;
 
-    // Prevent duplicate connection to the same instance
-    if (connectingInstanceIdRef.current === targetInstance.id && isConnecting) {
-      console.log('[useInstance] Already connecting to instance:', targetInstance.id);
+    // STRONG MUTEX: Immediately mark this instance as "connecting" before any async work.
+    // In React 18 StrictMode, effects can run twice in parallel; this prevents both runs
+    // from proceeding with the full connection flow.
+    if (connectingInstanceIdRef.current === targetInstance.id) {
+      console.log('[useInstance] Already connecting to instance:', targetInstance.id, '(mutex blocked)');
       return false;
     }
     
-    // Prevent connecting if we're already connected to this instance
-    if (lastConnectedInstanceIdRef.current === targetInstance.id && isConnected) {
-      console.log('[useInstance] Already connected to instance:', targetInstance.id);
+    setConnectionState(targetInstance.id);
+
+    // Re-check after acquiring the mutex (another call might have completed while we waited)
+    const isForcedReconnect = forceReconnectIdRef.current === targetInstance.id;
+    const isActuallyConnected = isConnectedRef.current; // Use synchronous ref, not async React state
+    if (lastConnectedInstanceIdRef.current === targetInstance.id && isActuallyConnected && !isForcedReconnect) {
+      console.log('[useInstance] Already connected to instance:', targetInstance.id, '(post-mutex check)');
+      setConnectionState(null);
       return true;
     }
+    
+    // Clear force reconnect flag after consuming it
+    if (isForcedReconnect) {
+      console.log('[useInstance] Forced reconnection for instance:', targetInstance.id);
+      forceReconnectIdRef.current = null;
+      // Reset connection state (both ref and state) to ensure full reconnection
+      isConnectedRef.current = false;
+      setIsConnected(false);
+    }
 
+    // Full connection flow — wrapped in try/finally to always release mutex
     try {
-      connectingInstanceIdRef.current = targetInstance.id;
-
       const chatService = getChatService();
       const isDev = import.meta.env.DEV;
 
@@ -234,8 +273,62 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
         // Step 6: NOW we can safely do session operations
         console.log('[useInstance] Setting up session integration...');
         
-        // Subscribe to session changes
-        subscribeGatewaySessions(wsClient);
+        // Clear any previous sessions and mark as loading
+        useChatStore.getState().clearForInstanceSwitch();
+        
+        // Subscribe to session changes with retry logic
+        // New instances may need time to initialize session handlers
+        const subscribeWithRetry = async (maxRetries = 3, baseDelayMs = 3000): Promise<boolean> => {
+          for (let attempt = 1; attempt <= maxRetries; attempt++) {
+            try {
+              console.log(`[useInstance] Subscribing to session changes (attempt ${attempt}/${maxRetries})...`);
+              
+              // Create a promise that resolves when subscribe completes or rejects on timeout/error
+              await new Promise<void>((resolve, reject) => {
+                // Use a shorter timeout for subscribe itself (15s instead of default 30s)
+                wsClient.call('sessions.subscribe', {}, 15000).then(() => {
+                  resolve();
+                }).catch((err: unknown) => {
+                  reject(err);
+                });
+
+                // Also listen for sessions.changed event as a sign of successful subscription
+                const unsubscribe = wsClient.onEvent('sessions.changed', () => {
+                  // Subscription is working if we receive events
+                  unsubscribe();
+                  resolve();
+                });
+                
+                // Clean up the listener after a reasonable time if not resolved yet
+                setTimeout(() => {
+                  unsubscribe();
+                }, 15000);
+              });
+              
+              // Set up the event listener permanently after successful subscription
+              wsClient.onEvent('sessions.changed', (event: unknown) => {
+                useChatStore.getState().handleSessionsChanged(event as unknown as any);
+              });
+              
+              // Mark as subscribed in store
+              useChatStore.setState({ isSubscribed: true, _activeWsClient: wsClient });
+              
+              console.log(`[useInstance] Successfully subscribed to sessions (attempt ${attempt}/${maxRetries})`);
+              return true;
+            } catch (err) {
+              console.warn(`[useInstance] Subscribe attempt ${attempt}/${maxRetries} failed:`, err);
+              
+              if (attempt < maxRetries) {
+                const delay = baseDelayMs * Math.pow(2, attempt - 1);
+                console.log(`[useInstance] Retrying subscribe in ${Math.round(delay / 1000)}s...`);
+                await new Promise(resolve => setTimeout(resolve, delay));
+              }
+            }
+          }
+          
+          console.error('[useInstance] All subscribe attempts failed, continuing without subscription...');
+          return false;
+        };
 
         // Fetch sessions with auto-retry
         const fetchWithRetry = async (retries = 3, delayMs = 5000): Promise<boolean> => {
@@ -275,8 +368,13 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
           }
           return false;
         };
+
+        // Execute subscribe first, then fetch (both with retry)
+        console.log('[useInstance] Starting session integration (subscribe + fetch)...');
         
-        // Start session loading
+        // Run subscribe and then fetch in sequence
+        await subscribeWithRetry(); // Don't block entirely on subscribe failure
+        
         const loadSuccess = await fetchWithRetry();
         
         if (!loadSuccess) {
@@ -286,30 +384,33 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
         // Set up reconnect handler to restore session subscription on future reconnects
         wsClient.onReconnect(() => {
           console.log('[useInstance] Reconnected, restoring session subscription');
-          subscribeGatewaySessions(wsClient);
-          fetchWithRetry().then((success) => {
+          subscribeWithRetry().then(() => {
+            return fetchWithRetry();
+          }).then((success) => {
             if (!success) {
               console.warn('[useInstance] Session reload after reconnect failed');
             }
           }).catch((err) => {
-            console.error('[useInstance] Failed to fetch sessions after reconnect:', err);
+            console.error('[useInstance] Failed to restore sessions after reconnect:', err);
           });
         });
       }
 
       setIsConnected(true);
+      isConnectedRef.current = true; // Sync ref with state
       setIsConnecting(false);
       lastConnectedInstanceIdRef.current = instance.id;
-      connectingInstanceIdRef.current = null;
+      setConnectionState(null); // Release mutex
       return true;
     } catch (error) {
       console.error('[useInstance] Failed to connect to instance:', error);
       setIsConnected(false);
+      isConnectedRef.current = false; // Sync ref with state
       setIsConnecting(false);
-      connectingInstanceIdRef.current = null;
+      setConnectionState(null); // Always release mutex on error
       return false;
     }
-  }, [connectionMode, isConnected, isConnecting, setApiBaseUrl, setGatewayToken, waitForGatewayHealthy, subscribeGatewaySessions, fetchGatewaySessions]);
+  }, [connectionMode, isConnected, isConnecting, isConnectionInProgress, setConnectionState, setApiBaseUrl, setGatewayToken, waitForGatewayHealthy, subscribeGatewaySessions, fetchGatewaySessions]);
 
   /**
    * 重新连接到当前实例
@@ -344,8 +445,19 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
     // Clear chat state for instance switch BEFORE connecting
     clearForInstanceSwitch();
 
+    // CRITICAL: Reset local connection state. The old WS connection is now stale.
+    // Without this, connectToInstance's post-mutex check (line ~184) sees
+    // isConnected=true and skips the entire connection flow, causing the bug
+    // where switching instances shows no data refresh.
+    setIsConnected(false);
+    isConnectedRef.current = false; // Sync ref with state
+
     // Mark this instance as being connected (prevents useEffect from triggering duplicate)
     lastConnectedInstanceIdRef.current = instanceId;
+    
+    // Force reconnect on next connectToInstance call for this instance
+    // This ensures we always do a full reconnection when explicitly switching instances
+    forceReconnectIdRef.current = instanceId;
 
     // Update instance store first
     const success = await storeSwitchInstance(instanceId);
@@ -400,6 +512,16 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
       const { currentInstance: storeCurrentInstance, instances } = useInstanceStore.getState();
 
       if (instances.length > 0 && storeCurrentInstance && autoConnect) {
+        // Mutex check: if another effect run is already connecting to this instance, skip.
+        // In React 18 StrictMode, this effect runs twice; we only want one connection attempt.
+        if (isConnectionInProgress(storeCurrentInstance.id)) {
+          console.log('[useInstance] Init: Connection already in progress, skipping');
+          return;
+        }
+
+        // Mark as connecting to prevent duplicate connections from other effects
+        lastConnectedInstanceIdRef.current = storeCurrentInstance.id;
+        
         await connectToInstance(storeCurrentInstance);
       }
     };
@@ -420,9 +542,9 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
   /**
    * When current instance changes externally (e.g., from URL or store reset), reconnect.
    * 
-   * IMPORTANT: This effect should ONLY fire when the change was NOT initiated by switchInstance().
-   * The switchInstance function sets lastConnectedInstanceIdRef before calling connectToInstance,
-   * so if they match, we skip here to avoid duplicate connections.
+   * IMPORTANT: This effect should ONLY fire when the change was NOT initiated by switchInstance()
+   * or by the initialization effect. Both of those set lastConnectedInstanceIdRef before
+   * calling connectToInstance, so if they match, we skip here to avoid duplicate connections.
    */
   useEffect(() => {
     if (currentInstance && autoConnect && !isConnecting && instances.length > 0) {
@@ -430,15 +552,27 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
       
       // Only trigger if this is a different instance AND not already being connected
       if (targetId !== lastConnectedInstanceIdRef.current) {
+        // Mutex check: prevent duplicate connection from concurrent effect runs
+        if (isConnectionInProgress(targetId)) {
+          console.log('[useInstance] External change: Connection already in progress, skipping');
+          return;
+        }
+        
         console.log('[useInstance] useEffect: Detected external instance change, reconnecting');
         
+        // Mark as connecting BEFORE the delay to prevent race conditions
+        lastConnectedInstanceIdRef.current = targetId;
+        
         // Small delay to avoid race conditions with other effects
-        const timeoutId = setTimeout(() => {
-          // Double-check we still need to connect (another connection might have started)
-          if (lastConnectedInstanceIdRef.current === targetId) {
-            console.log('[useInstance] useEffect: Connection already in progress, skipping');
-            return;
-          }
+        const timeoutId = setTimeout(() => {          
+          // CRITICAL: For external changes (from InstanceSwitcher/store),
+          // always force a full reconnection regardless of current isConnected state.
+          // This fixes the bug where React's async state updates cause stale isConnected=true
+          // to bypass the connection flow when switching between previously-connected instances.
+          
+          // Reset connection state (both ref AND state) to ensure full reconnection
+          setIsConnected(false);
+          isConnectedRef.current = false; // Synchronous reset for post-mutex check
           
           connectToInstance(currentInstance).then((connected) => {
             if (!connected) {
@@ -453,7 +587,7 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
         return () => clearTimeout(timeoutId);
       }
     }
-  }, [currentInstance?.id, autoConnect, connectToInstance, isConnecting, instances.length]);
+  }, [currentInstance?.id, autoConnect, connectToInstance, isConnecting, isConnectionInProgress, instances.length]);
 
   return {
     // 当前实例

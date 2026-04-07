@@ -320,9 +320,27 @@ export const useChatStore = create<ChatState>()(
         set((state) => {
           if (!state.currentSession) return state;
 
+          const existingMessages = state.currentSession.messages;
+          let newMessages: typeof existingMessages;
+
+          // Auto-merge consecutive messages with the same role
+          // This ensures all message paths through the store produce clean data,
+          // making downstream merging (e.g., in MessageList) unnecessary.
+          const lastMsg = existingMessages[existingMessages.length - 1];
+          if (lastMsg && lastMsg.role === message.role) {
+            // Merge into previous message instead of creating a new entry
+            newMessages = existingMessages.map((msg, idx) =>
+              idx === existingMessages.length - 1
+                ? { ...msg, content: msg.content + (msg.content ? '\n\n' : '') + message.content }
+                : msg
+            );
+          } else {
+            newMessages = [...existingMessages, message];
+          }
+
           const updatedSession = {
             ...state.currentSession,
-            messages: [...state.currentSession.messages, message],
+            messages: newMessages,
             updatedAt: Date.now(),
           };
 
@@ -472,7 +490,9 @@ export const useChatStore = create<ChatState>()(
               });
             }
           } else if (!newLocalSessions.length) {
+            // No sessions returned from Gateway — mark as loaded so UI can show empty state
             console.log('[chatStore] No sessions available to select');
+            set({ sessionsLoaded: true });
           }
           
           return sessionsLoaded;
@@ -724,6 +744,7 @@ export const useChatStore = create<ChatState>()(
           gatewaySessions: [],
           sessionsLoaded: false,
           isSubscribed: false,
+          _activeWsClient: null, // Clear stale WS client reference from previous instance
           _selectGatewaySessionInflight: null,
           error: null,
         });
