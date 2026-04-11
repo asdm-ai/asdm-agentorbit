@@ -234,7 +234,7 @@ export const InstanceManagerPage: React.FC = () => {
 
   const [creatingName, setCreatingName] = useState<string | null>(null);
 
-  const handleCreate = useCallback(async (data: { name: string; type: DeploymentType; cpu?: string; memory?: string; image?: string }) => {
+  const handleCreate = useCallback(async (data: { name: string; type: DeploymentType; cpu?: string; memory?: string; imageConfigId?: string; image?: string; infrastructureId?: string }) => {
     console.log('[handleCreate] called with:', data);
     setCreating(true);
     setCreatingName(data.name);

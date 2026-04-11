@@ -1,5 +1,5 @@
 /**
- * 实例管理服务
+ * Instance management service
  */
 
 import {
@@ -11,7 +11,10 @@ import {
 } from '../types/instance.js';
 import { getInstanceStorage } from './instance-storage.js';
 import { getDockerManager } from './docker-manager.js';
-import { getK8sManager } from './k8s-manager.js';
+import { getK8sManager, K8sManager } from './k8s-manager.js';
+import { getInfrastructureStorage } from './infrastructure-storage.js';
+import { getModelConfigStorage } from './model-config-storage.js';
+import { getImageConfigStorage } from './image-config-storage.js';
 
 export class InstanceManager {
   private storage;
@@ -22,6 +25,28 @@ export class InstanceManager {
     this.storage = getInstanceStorage();
     this.dockerManager = getDockerManager();
     this.k8sManager = getK8sManager();
+  }
+
+  /**
+   * Get K8sManager for a specific cluster (by infrastructure ID)
+   * Returns the default singleton for backward compatibility, or creates a new one from kubeconfig
+   */
+  private async getK8sManagerForCluster(infrastructureId?: string): Promise<K8sManager> {
+    if (!infrastructureId || infrastructureId === 'default') {
+      return this.k8sManager;
+    }
+
+    const infraStorage = getInfrastructureStorage();
+    const cluster = await infraStorage.getK8sClusterById(infrastructureId);
+    if (!cluster) {
+      throw new Error(`K8s cluster with ID ${infrastructureId} not found`);
+    }
+
+    return K8sManager.createFromKubeconfigString(
+      cluster.kubeconfigContent,
+      cluster.namespace,
+      cluster.skipTlsVerify
+    );
   }
 
   /**
@@ -51,7 +76,18 @@ export class InstanceManager {
     // 生成认证 Token
     const token = this.generateToken();
 
-    // 创建实例对象（初始状态为 creating）
+    // Determine infrastructure ID
+    const infrastructureId = request.infrastructureId ||
+      (request.type === 'docker' ? 'localhost' : 'default');
+
+    // Get model config env vars from the default model provider
+    const modelEnvVars = await this.getModelEnvVars();
+
+    // Resolve image config for defaults
+    const imageConfigStorage = getImageConfigStorage();
+    const imageConfig = await imageConfigStorage.resolveImageConfig(request.image, request.imageConfigId);
+
+    // Create instance object (initial status: creating)
     const now = new Date().toISOString();
     const instance: Instance = {
       id,
@@ -61,12 +97,14 @@ export class InstanceManager {
       endpoint: request.type === 'kubernetes' ? `k8s://${id}` : `http://localhost:${port}`,
       port,
       token,
+      infrastructureId,
       createdAt: now,
       updatedAt: now,
       metadata: {
-        image: request.image || 'asdmimages.azurecr.io/openclaw/asdm-openclaw:latest',
-        cpu: request.cpu || '2',
-        memory: request.memory || '4Gi'
+        image: imageConfig.image,
+        imageConfigId: imageConfig.id,
+        cpu: request.cpu || imageConfig.defaultCpu,
+        memory: request.memory || imageConfig.defaultMemory
       }
     };
 
@@ -76,14 +114,15 @@ export class InstanceManager {
     // 根据类型创建容器/Pod
     try {
       if (request.type === 'docker') {
-        // 创建 Docker 容器
+        // 创建 Docker 容器，注入模型配置环境变量
         const containerMetadata = await this.dockerManager.createContainer({
           name: id,
           image: instance.metadata.image!,
           port,
           token,
           cpu: request.cpu,
-          memory: request.memory
+          memory: request.memory,
+          envVars: modelEnvVars,
         });
 
         // 更新实例元数据
@@ -95,8 +134,9 @@ export class InstanceManager {
         // 更新状态为 running
         await this.storage.updateInstanceStatus(id, 'running');
       } else if (request.type === 'kubernetes') {
-        // 创建 Kubernetes 实例
-        const k8sMeta = await this.createK8sInstance(id, token, request);
+        // Create Kubernetes instance using the specified cluster's K8sManager
+        const k8sMgr = await this.getK8sManagerForCluster(infrastructureId);
+        const k8sMeta = await this.createK8sInstance(id, token, instance.metadata, k8sMgr, modelEnvVars);
         await this.storage.updateInstanceMetadata(id, k8sMeta);
       }
     } catch (error) {
@@ -114,56 +154,79 @@ export class InstanceManager {
   }
 
   /**
-   * 创建 K8s 实例（Pod + Service + PVC）
+   * Get model environment variables from the default model provider
+   */
+  private async getModelEnvVars(): Promise<Record<string, string>> {
+    try {
+      const modelStorage = getModelConfigStorage();
+      const defaultProvider = await modelStorage.getDefaultProvider();
+      if (defaultProvider) {
+        const envVars = modelStorage.providerToEnvVars(defaultProvider);
+        // Convert ModelEnvVars to Record<string, string>
+        return { ...envVars } as unknown as Record<string, string>;
+      }
+    } catch (error) {
+      console.warn('[instance-manager] Failed to get model config, falling back to env vars:', error);
+    }
+    // Fallback: return empty object (env vars from process.env will be used by getTemplateEnvVars)
+    return {};
+  }
+
+  /**
+   * Create K8s instance (Pod + Service + PVC)
    */
   private async createK8sInstance(
     instanceId: string,
     token: string,
-    request: CreateInstanceRequest
+    metadata: InstanceMetadata,
+    k8sMgr?: K8sManager,
+    modelEnvVars?: Record<string, string>
   ): Promise<InstanceMetadata> {
-    // 1. 创建 PVC
-    const { pvcConfigName, pvcWorkspaceName } = await this.k8sManager.createInstancePVCs(instanceId);
+    const manager = k8sMgr || this.k8sManager;
+
+    // 1. Create PVCs
+    const { pvcConfigName, pvcWorkspaceName } = await manager.createInstancePVCs(instanceId);
 
     try {
-      // 2. 创建 Service
-      await this.k8sManager.createService(instanceId);
+      // 2. Create Service
+      await manager.createService(instanceId);
 
-      // 3. 创建 Pod
-      await this.k8sManager.createPod({
+      // 3. Create Pod - use the already-resolved image from metadata
+      await manager.createPod({
         instanceId,
         token,
-        image: request.image,
-        cpu: request.cpu,
-        memory: request.memory,
+        image: metadata.image,
+        cpu: metadata.cpu,
+        memory: metadata.memory,
+        envVars: modelEnvVars,
       });
 
-      // 4. 等待 Pod 就绪
-      await this.k8sManager.waitForPodReady(instanceId, 180000);
+      // 4. Wait for Pod to be ready
+      await manager.waitForPodReady(instanceId, 180000);
 
-      // 更新状态为 running
+      // Update status to running
       await this.storage.updateInstanceStatus(instanceId, 'running');
 
+      // Return metadata with K8s-specific fields, preserving image and imageConfigId
       return {
-        podName: this.k8sManager.getPodName(instanceId),
-        namespace: this.k8sManager['namespace'],
-        serviceName: this.k8sManager.getServiceName(instanceId),
+        ...metadata,
+        podName: manager.getPodName(instanceId),
+        namespace: manager['namespace'],
+        serviceName: manager.getServiceName(instanceId),
         pvcConfigName,
         pvcWorkspaceName,
-        image: request.image,
-        cpu: request.cpu || '2',
-        memory: request.memory || '4Gi',
       };
     } catch (error) {
-      // 创建失败，清理已创建的资源
+      // Creation failed, clean up created resources
       console.error(`[instance-manager] K8s instance creation failed, cleaning up: ${instanceId}`, error);
       try {
-        await this.k8sManager.deletePod(instanceId);
+        await manager.deletePod(instanceId);
       } catch { /* ignore */ }
       try {
-        await this.k8sManager.deleteService(instanceId);
+        await manager.deleteService(instanceId);
       } catch { /* ignore */ }
       try {
-        await this.k8sManager.deleteInstancePVCs(instanceId, true);
+        await manager.deleteInstancePVCs(instanceId, true);
       } catch { /* ignore */ }
       throw error;
     }
@@ -203,17 +266,24 @@ export class InstanceManager {
         // K8s 启动：重新创建 Pod（Service 和 PVC 保留）
         await this.storage.updateInstanceStatus(id, 'creating');
 
+        // Get model env vars
+        const modelEnvVars = await this.getModelEnvVars();
+
+        // Get the correct K8sManager for this cluster
+        const k8sMgr = await this.getK8sManagerForCluster(instance.infrastructureId);
+
         // 重新创建 Pod
-        await this.k8sManager.createPod({
+        await k8sMgr.createPod({
           instanceId: id,
           token: instance.token,
           image: instance.metadata.image,
           cpu: instance.metadata.cpu,
           memory: instance.metadata.memory,
+          envVars: modelEnvVars,
         });
 
         // 等待 Pod 就绪
-        await this.k8sManager.waitForPodReady(id, 180000);
+        await k8sMgr.waitForPodReady(id, 180000);
 
         await this.storage.updateInstanceStatus(id, 'running');
       }
@@ -251,7 +321,8 @@ export class InstanceManager {
         await this.dockerManager.stopContainer(instance.metadata.containerId);
       } else if (instance.type === 'kubernetes') {
         // K8s 停止：删除 Pod（保留 Service 和 PVC）
-        await this.k8sManager.deletePod(id);
+        const k8sMgr = await this.getK8sManagerForCluster(instance.infrastructureId);
+        await k8sMgr.deletePod(id);
       }
 
       // 更新状态
@@ -291,9 +362,10 @@ export class InstanceManager {
         );
       } else if (instance.type === 'kubernetes') {
         // K8s 删除：删除 Pod + Service，按 removeData 决定是否删除 PVC
-        await this.k8sManager.deletePod(id);
-        await this.k8sManager.deleteService(id);
-        await this.k8sManager.deleteInstancePVCs(id, removeData);
+        const k8sMgr = await this.getK8sManagerForCluster(instance.infrastructureId);
+        await k8sMgr.deletePod(id);
+        await k8sMgr.deleteService(id);
+        await k8sMgr.deleteInstancePVCs(id, removeData);
       }
 
       // 软删除：标记 deleted + deletedAt，保留记录
@@ -330,7 +402,8 @@ export class InstanceManager {
 
     // 如果之前删除时未清除数据，这里可以再次清除
     if (removeData && instance.type === 'kubernetes') {
-      await this.k8sManager.deleteInstancePVCs(id, true);
+      const k8sMgr = await this.getK8sManagerForCluster(instance.infrastructureId);
+      await k8sMgr.deleteInstancePVCs(id, true);
     }
 
     await this.storage.permanentDeleteInstance(id);
@@ -461,7 +534,8 @@ export class InstanceManager {
     }
 
     if (instance.type === 'kubernetes') {
-      const stats = await this.k8sManager.getPodStats(id);
+      const k8sMgr = await this.getK8sManagerForCluster(instance.infrastructureId);
+      const stats = await k8sMgr.getPodStats(id);
       if (!stats) return null;
       return stats;
     }
@@ -522,7 +596,8 @@ export class InstanceManager {
     }
 
     if (instance.type === 'kubernetes') {
-      return await this.k8sManager.getPodLogs(id, tail);
+      const k8sMgr = await this.getK8sManagerForCluster(instance.infrastructureId);
+      return await k8sMgr.getPodLogs(id, tail);
     }
 
     return 'Logs not available for this instance type';
@@ -570,9 +645,10 @@ export class InstanceManager {
       }
     } else if (instance.type === 'kubernetes') {
       // K8s 实例状态同步
-      const k8sStatus = await this.k8sManager.getPodStatus(id);
+      const k8sMgr = await this.getK8sManagerForCluster(instance.infrastructureId);
+      const k8sStatus = await k8sMgr.getPodStatus(id);
       if (k8sStatus) {
-        const newStatus = await this.k8sManager.getInstanceStatus(id);
+        const newStatus = await k8sMgr.getInstanceStatus(id);
         if (newStatus !== instance.status) {
           await this.storage.updateInstanceStatus(id, newStatus);
         }

@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Outlet } from 'react-router-dom';
 import { Header } from './components/layout/Header';
 import { ChatPage } from './pages/ChatPage';
 import { InstanceManagerPage } from './pages/InstanceManagerPage';
+import { SettingsPage } from './pages/SettingsPage';
 
 function AppLayout() {
   return (
@@ -22,6 +23,7 @@ export const App: React.FC = () => {
         <Route element={<AppLayout />}>
           <Route path="/" element={<ChatPage />} />
           <Route path="/instances" element={<InstanceManagerPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Routes>
     </BrowserRouter>

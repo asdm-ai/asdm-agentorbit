@@ -1,10 +1,11 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ChatIcon, BoxCubeIcon } from '../../icons';
+import { ChatIcon, BoxCubeIcon, SettingIcon } from '../../icons';
 
 export const Header: React.FC = () => {
   const location = useLocation();
   const isInstances = location.pathname.startsWith('/instances');
+  const isSettings = location.pathname.startsWith('/settings');
 
   return (
     <header className="sticky top-0 flex w-full bg-white border-b border-gray-200 z-99999 dark:border-gray-800 dark:bg-gray-900">
@@ -31,7 +32,7 @@ export const Header: React.FC = () => {
           <Link
             to="/"
             className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-all no-underline ${
-              !isInstances
+              !isInstances && !isSettings
                 ? 'bg-white dark:bg-gray-700 text-brand-600 dark:text-brand-400 shadow-sm'
                 : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
             }`}
@@ -49,6 +50,17 @@ export const Header: React.FC = () => {
           >
             <BoxCubeIcon className="w-4 h-4" />
             <span className="hidden sm:inline">实例</span>
+          </Link>
+          <Link
+            to="/settings"
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-all no-underline ${
+              isSettings
+                ? 'bg-white dark:bg-gray-700 text-brand-600 dark:text-brand-400 shadow-sm'
+                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+            }`}
+          >
+            <SettingIcon className="w-4 h-4" />
+            <span className="hidden sm:inline">设置</span>
           </Link>
         </div>
 

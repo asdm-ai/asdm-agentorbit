@@ -131,8 +131,8 @@ export const InstanceSwitcher: React.FC<InstanceSwitcherProps> = ({ onSwitch }) 
     await fetchInstances();
   };
 
-  // 创建实例
-  const handleCreateInstance = async (data: { name: string; type: DeploymentType; cpu?: string; memory?: string; image?: string }) => {
+  // Create instance
+  const handleCreateInstance = async (data: { name: string; type: DeploymentType; cpu?: string; memory?: string; imageConfigId?: string; image?: string; infrastructureId?: string }) => {
     setIsCreating(true);
     try {
       const api = getMainApiClient();

@@ -1,9 +1,10 @@
 /**
- * 实例管理 API 路由
+ * Instance management API routes
  */
 
 import express, { Request, Response } from 'express';
 import { getInstanceManager } from '../services/instance-manager.js';
+import { getInfrastructureStorage } from '../services/infrastructure-storage.js';
 import { CreateInstanceRequest, ApiResponse, Instance } from '../types/instance.js';
 
 const router = express.Router();
@@ -150,9 +151,9 @@ router.get('/default', async (_req: Request, res: Response<ApiResponse<Instance>
  */
 router.post('/', async (req: Request<{}, {}, CreateInstanceRequest>, res: Response<ApiResponse<Instance>>) => {
   try {
-    const { name, type, image, cpu, memory } = req.body;
+    const { name, type, image, imageConfigId, cpu, memory, infrastructureId } = req.body;
 
-    // 验证请求体
+    // Validate request body
     if (!name || !type) {
       return res.status(400).json({
         success: false,
@@ -167,9 +168,33 @@ router.post('/', async (req: Request<{}, {}, CreateInstanceRequest>, res: Respon
       });
     }
 
+    // For kubernetes type, validate that at least one cluster is configured
+    if (type === 'kubernetes') {
+      const infraStorage = getInfrastructureStorage();
+      const clusters = await infraStorage.getAllK8sClusters();
+      if (clusters.length === 0) {
+        return res.status(400).json({
+          success: false,
+          error: 'No Kubernetes cluster configured. Please add a cluster in Settings > Infrastructure first.',
+          code: 'NO_K8S_CLUSTER'
+        });
+      }
+      // Validate infrastructureId if provided
+      if (infrastructureId && infrastructureId !== 'default') {
+        const cluster = await infraStorage.getK8sClusterById(infrastructureId);
+        if (!cluster) {
+          return res.status(400).json({
+            success: false,
+            error: `Kubernetes cluster with ID "${infrastructureId}" not found`,
+            code: 'K8S_CLUSTER_NOT_FOUND'
+          });
+        }
+      }
+    }
+
     const manager = getInstanceManager();
 
-    // 验证实例名称
+    // Validate instance name
     if (!manager.validateInstanceName(name)) {
       return res.status(400).json({
         success: false,
@@ -177,13 +202,15 @@ router.post('/', async (req: Request<{}, {}, CreateInstanceRequest>, res: Respon
       });
     }
 
-    // 创建实例
+    // Create instance
     const instance = await manager.createInstance({
       name,
       type,
       image,
+      imageConfigId,
       cpu,
-      memory
+      memory,
+      infrastructureId
     });
 
     res.status(201).json({

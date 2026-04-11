@@ -104,6 +104,8 @@ export * from './instance-storage.js';
 export * from './instance-manager.js';
 export * from './docker-manager.js';
 export * from './k8s-manager.js';
+export * from './infrastructure-storage.js';
+export * from './model-config-storage.js';
 
 export type {
   AgentRunnerOptions,

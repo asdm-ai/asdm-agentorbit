@@ -27,11 +27,21 @@ export class InstanceStorage {
       // 确保数据文件所在目录存在
       await fs.mkdir(path.dirname(this.dataFilePath), { recursive: true });
 
-      // 检查文件是否存在
+      // 检查文件是否存在且格式正确
+      let needsInitialization = false;
       try {
         await fs.access(this.dataFilePath);
+        // File exists, validate its format
+        const content = await fs.readFile(this.dataFilePath, 'utf-8');
+        const data = JSON.parse(content);
+        if (!Array.isArray(data.instances)) {
+          needsInitialization = true;
+        }
       } catch {
-        // 文件不存在，创建初始数据
+        needsInitialization = true;
+      }
+
+      if (needsInitialization) {
         const initialData: InstancesData = { instances: [] };
         await this.writeData(initialData);
       }
@@ -194,8 +204,8 @@ export class InstanceStorage {
   }
 
   /**
-   * 获取可用端口
-   * 默认从 18800 开始分配，避开系统级 openclaw-gateway 的 18789
+   * Get an available port
+   * Defaults to starting from 18800 to avoid the default container port 18789
    */
   async getAvailablePort(startPort: number = 18800): Promise<number> {
     let port = startPort;

@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import type { DeploymentType } from '../../types/instance';
+import type { K8sClusterConfig, ImageConfig } from '../../types/infrastructure';
 import { CloseIcon } from '../../icons';
+import { getMainApiClient } from '../../services/apiClient';
 
-// 随机名称生成器 - 形容词 + 名词组合
+// Random name generator - adjective + noun combination
 const ADJECTIVES = [
   'happy', 'swift', 'bright', 'calm', 'brave', 'wise', 'kind', 'bold',
   'clever', 'gentle', 'fierce', 'loyal', 'noble', 'proud', 'quiet', 'rapid',
@@ -32,7 +34,7 @@ const generateRandomName = (): string => {
 export interface CreateInstanceDialogProps {
   open: boolean;
   onClose: () => void;
-  onSubmit: (data: { name: string; type: DeploymentType; cpu?: string; memory?: string; image?: string }) => Promise<void> | void;
+  onSubmit: (data: { name: string; type: DeploymentType; cpu?: string; memory?: string; imageConfigId?: string; image?: string; infrastructureId?: string }) => Promise<void> | void;
   isSubmitting: boolean;
 }
 
@@ -46,21 +48,76 @@ export const CreateInstanceDialog: React.FC<CreateInstanceDialogProps> = ({
   const [type, setType] = useState<DeploymentType>('docker');
   const [cpu, setCpu] = useState('2');
   const [memory, setMemory] = useState('4Gi');
-  const [image, setImage] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [localIsSubmitting, setLocalIsSubmitting] = useState(false);
+  const [k8sClusters, setK8sClusters] = useState<K8sClusterConfig[]>([]);
+  const [selectedClusterId, setSelectedClusterId] = useState<string>('');
+  const [imageConfigs, setImageConfigs] = useState<ImageConfig[]>([]);
+  const [selectedImageConfigId, setSelectedImageConfigId] = useState<string>('');
+  const [configLoading, setConfigLoading] = useState(false);
 
-  // 弹窗打开时自动生成随机名称
+  // Fetch K8s clusters and image configs when dialog opens
   useEffect(() => {
     if (open) {
       setName(generateRandomName());
       setLocalIsSubmitting(false);
+      setConfigLoading(true);
+      const api = getMainApiClient();
+
+      Promise.all([
+        api.getK8sClusters().catch((err) => {
+          console.error('[CreateInstanceDialog] Failed to fetch K8s clusters:', err);
+          return [] as K8sClusterConfig[];
+        }),
+        api.getImageConfigs().catch((err) => {
+          console.error('[CreateInstanceDialog] Failed to fetch image configs:', err);
+          return [] as ImageConfig[];
+        }),
+      ])
+        .then(([clusters, images]) => {
+          setK8sClusters(clusters);
+          setImageConfigs(images);
+
+          // Auto-select default K8s cluster
+          const defaultCluster = clusters.find(c => c.isDefault) || clusters[0];
+          if (defaultCluster) {
+            setSelectedClusterId(defaultCluster.id);
+          }
+
+          // Auto-select default image config and fill defaults
+          const defaultImage = images.find(img => img.isDefault) || images[0];
+          if (defaultImage) {
+            setSelectedImageConfigId(defaultImage.id);
+            setCpu(defaultImage.defaultCpu);
+            setMemory(defaultImage.defaultMemory);
+          }
+        })
+        .finally(() => setConfigLoading(false));
     }
   }, [open]);
+
+  // Reset type to docker if no K8s clusters available
+  useEffect(() => {
+    if (type === 'kubernetes' && k8sClusters.length === 0 && !configLoading) {
+      setType('docker');
+    }
+  }, [type, k8sClusters.length, configLoading]);
+
+  // When image config selection changes, update CPU/memory defaults
+  const handleImageConfigChange = (imageConfigId: string) => {
+    setSelectedImageConfigId(imageConfigId);
+    const selected = imageConfigs.find(img => img.id === imageConfigId);
+    if (selected) {
+      setCpu(selected.defaultCpu);
+      setMemory(selected.defaultMemory);
+    }
+  };
 
   if (!open) return null;
 
   const isSubmitting = localIsSubmitting || externalIsSubmitting;
+  const hasK8sClusters = k8sClusters.length > 0;
+  const selectedImageConfig = imageConfigs.find(img => img.id === selectedImageConfigId);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,21 +125,22 @@ export const CreateInstanceDialog: React.FC<CreateInstanceDialogProps> = ({
     if (!name.trim() || isSubmitting) return;
     setLocalIsSubmitting(true);
     try {
-      console.log('[CreateInstanceDialog] calling onSubmit with:', { name: name.trim(), type, cpu, memory, image });
-      await onSubmit({
+      const submitData: { name: string; type: DeploymentType; cpu?: string; memory?: string; imageConfigId?: string; image?: string; infrastructureId?: string } = {
         name: name.trim(),
         type,
         cpu: cpu || '2',
         memory: memory || '4Gi',
-        image: showAdvanced ? image || undefined : undefined,
-      });
+        imageConfigId: selectedImageConfig?.id,
+        infrastructureId: type === 'kubernetes' ? selectedClusterId : undefined,
+      };
+      console.log('[CreateInstanceDialog] calling onSubmit with:', submitData);
+      await onSubmit(submitData);
       console.log('[CreateInstanceDialog] onSubmit completed');
       // Reset form (name will be auto-generated when dialog opens next time)
       setName('');
       setType('docker');
       setCpu('2');
       setMemory('4Gi');
-      setImage('');
       setShowAdvanced(false);
     } catch (err) {
       console.error('[CreateInstanceDialog] onSubmit error:', err);
@@ -171,25 +229,84 @@ export const CreateInstanceDialog: React.FC<CreateInstanceDialogProps> = ({
                   <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Docker</span>
                 </div>
               </label>
-              <label className="flex-1 cursor-pointer">
+              <label className={`flex-1 ${!hasK8sClusters ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
                 <input
                   type="radio"
                   name="type"
                   value="kubernetes"
                   checked={type === 'kubernetes'}
                   onChange={() => setType('kubernetes')}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !hasK8sClusters}
                   className="sr-only peer"
                 />
-                <div className="flex items-center gap-2 px-3 py-2.5 border-2 border-gray-200 peer-checked:border-brand-500 peer-checked:bg-brand-50 dark:border-gray-600 dark:peer-checked:border-brand-400 dark:peer-checked:bg-brand-500/10 transition-colors">
+                <div className={`flex items-center gap-2 px-3 py-2.5 border-2 transition-colors ${
+                  !hasK8sClusters
+                    ? 'border-gray-200 dark:border-gray-700 opacity-50'
+                    : 'border-gray-200 peer-checked:border-brand-500 peer-checked:bg-brand-50 dark:border-gray-600 dark:peer-checked:border-brand-400 dark:peer-checked:bg-brand-500/10'
+                }`}>
                   <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
                   </svg>
                   <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Kubernetes</span>
+                  {!hasK8sClusters && !configLoading && (
+                    <span className="text-xs text-gray-400 dark:text-gray-500">未配置</span>
+                  )}
                 </div>
               </label>
             </div>
+            {!hasK8sClusters && !configLoading && (
+              <p className="mt-1.5 text-xs text-gray-400 dark:text-gray-500">
+                Docker 可用 · Kubernetes 需先在「设置 → 基础设施」中添加集群配置
+              </p>
+            )}
           </div>
+
+          {/* K8s Cluster Selector */}
+          {type === 'kubernetes' && hasK8sClusters && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                目标集群
+              </label>
+              <select
+                value={selectedClusterId}
+                onChange={(e) => setSelectedClusterId(e.target.value)}
+                disabled={isSubmitting}
+                className="w-full px-3 py-2 text-sm border border-gray-300 bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+              >
+                {k8sClusters.map((cluster) => (
+                  <option key={cluster.id} value={cluster.id}>
+                    {cluster.name}{cluster.isDefault ? ' (默认)' : ''} - {cluster.namespace || 'asdm-agentorbit'}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Image Config Selector */}
+          {imageConfigs.length > 0 && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                镜像
+              </label>
+              <select
+                value={selectedImageConfigId}
+                onChange={(e) => handleImageConfigChange(e.target.value)}
+                disabled={isSubmitting}
+                className="w-full px-3 py-2 text-sm border border-gray-300 bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+              >
+                {imageConfigs.map((img) => (
+                  <option key={img.id} value={img.id}>
+                    {img.name}{img.isDefault ? ' (默认)' : ''} - {img.image}
+                  </option>
+                ))}
+              </select>
+              {selectedImageConfig && (
+                <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
+                  {selectedImageConfig.defaultCpu} CPU / {selectedImageConfig.defaultMemory} 内存 · 端口 {selectedImageConfig.containerPort}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Advanced Settings Toggle */}
           <div className="pt-2">
@@ -237,21 +354,6 @@ export const CreateInstanceDialog: React.FC<CreateInstanceDialogProps> = ({
                   value={memory}
                   onChange={(e) => setMemory(e.target.value)}
                   placeholder="4Gi"
-                  disabled={isSubmitting}
-                  className="w-full px-3 py-2 text-sm border border-gray-300 bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder:text-gray-500"
-                />
-              </div>
-
-              {/* Image */}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
-                  镜像地址
-                </label>
-                <input
-                  type="text"
-                  value={image}
-                  onChange={(e) => setImage(e.target.value)}
-                  placeholder="默认使用标准镜像"
                   disabled={isSubmitting}
                   className="w-full px-3 py-2 text-sm border border-gray-300 bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder:text-gray-500"
                 />

@@ -8,10 +8,13 @@ export type DeploymentType = 'docker' | 'kubernetes';
 // 实例状态
 export type InstanceStatus = 'creating' | 'running' | 'stopped' | 'error' | 'terminated';
 
-// 元数据接口
+// Metadata interface
 export interface InstanceMetadata {
   containerId?: string;
+  /** Docker image reference (e.g. asdmimages.azurecr.io/openclaw/asdm-openclaw:latest) */
   image?: string;
+  /** Image config ID from images.json, used to look up runtime config for recovery */
+  imageConfigId?: string;
   podName?: string;
   namespace?: string;
   serviceName?: string;
@@ -31,6 +34,8 @@ export interface Instance {
   endpoint: string;
   port: number;
   token: string;
+  /** Infrastructure ID where this instance runs (Docker: 'localhost', K8s: cluster ID) */
+  infrastructureId?: string;
   createdAt: string;
   updatedAt: string;
   metadata: InstanceMetadata;
@@ -40,13 +45,20 @@ export interface Instance {
   deletedAt?: string;
 }
 
-// 创建实例请求
+// Create instance request
 export interface CreateInstanceRequest {
   name: string;
   type: DeploymentType;
+  /** Image config ID from images.json, used to look up the full image config */
+  imageConfigId?: string;
+  /** Fallback: direct image reference string (used when imageConfigId is not provided) */
   image?: string;
   cpu?: string;
   memory?: string;
+  /** Infrastructure ID to deploy on (Docker: 'localhost', K8s: cluster ID) */
+  infrastructureId?: string;
+  /** Model provider ID to use for this instance */
+  modelProviderId?: string;
 }
 
 // 更新实例请求
@@ -60,11 +72,12 @@ export interface InstancesData {
   instances: Instance[];
 }
 
-// API 响应
+// API response
 export interface ApiResponse<T> {
   success: boolean;
   data?: T;
   error?: string;
+  code?: string;
 }
 
 // 分页响应

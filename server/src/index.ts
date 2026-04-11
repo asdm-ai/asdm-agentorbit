@@ -19,8 +19,12 @@ import configRouter from './routes/config.js';
 import testRouter from './routes/test.js';
 import uploadRouter, { serveUploads } from './routes/upload.js';
 import instancesRouter from './routes/instances.js';
+import infrastructuresRouter from './routes/infrastructures.js';
+import modelsRouter from './routes/models.js';
 import { initializeWebSocket, getConnectionStats, closeAllConnections } from './routes/chatWs.js';
 import { getInstanceStorage } from './services/instance-storage.js';
+import { getInfrastructureStorage } from './services/infrastructure-storage.js';
+import { getModelConfigStorage } from './services/model-config-storage.js';
 import { initializeInstanceWSProxy, closeAllProxies, getProxyStats } from './services/instance-ws-proxy.js';
 import { instanceProxyMiddleware } from './middleware/instance-proxy.js';
 
@@ -210,6 +214,12 @@ serveUploads(app);
 // Instance routes
 app.use('/api/instances', instancesRouter);
 
+// Infrastructure routes
+app.use('/api/infrastructures', infrastructuresRouter);
+
+// Model configuration routes
+app.use('/api/models', modelsRouter);
+
 // WebSocket 状态路由
 app.get('/api/ws/stats', (_req, res) => {
   const stats = getConnectionStats();
@@ -257,6 +267,16 @@ async function startServer() {
     // 初始化实例存储（使用环境变量中的数据目录）
     const dataDir = process.env.OPENCLAW_DATA_DIR || './data/instances';
     await getInstanceStorage(dataDir).initialize();
+
+    // 初始化基础设施配置存储
+    const infraDataDir = path.join(path.dirname(dataDir), 'infrastructures');
+    await getInfrastructureStorage(infraDataDir).initialize();
+    log.info('Infrastructure storage initialized');
+
+    // 初始化模型配置存储
+    const modelDataDir = path.join(path.dirname(dataDir), 'models');
+    await getModelConfigStorage(modelDataDir).initialize();
+    log.info('Model config storage initialized');
 
     // 初始化主 WebSocket 服务器
     initializeWebSocket(httpServer);

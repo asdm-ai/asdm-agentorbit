@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { InstanceStatus } from '../types/instance.js';
+import { getImageConfigStorage } from './image-config-storage.js';
 
 // K8s 客户端配置
 export interface K8sConfig {
@@ -47,7 +48,6 @@ export class K8sManager {
   private kc: k8s.KubeConfig;
   private k8sApi: k8s.CoreV1Api;
   private namespace: string;
-  private defaultImage: string;
   private storageClass: string;
   private configStorageSize: string;
   private workspaceStorageSize: string;
@@ -61,7 +61,6 @@ export class K8sManager {
     this.skipTlsVerify = config?.skipTlsVerify !== undefined
       ? config.skipTlsVerify
       : (process.env.K8S_SKIP_TLS_VERIFY !== 'false');
-    this.defaultImage = process.env.OPENCLAW_IMAGE || 'asdmimages.azurecr.io/openclaw/asdm-openclaw:latest';
     this.storageClass = process.env.STORAGE_CLASS || 'managed-csi';
     this.configStorageSize = process.env.CONFIG_STORAGE_SIZE || '1Gi';
     this.workspaceStorageSize = process.env.WORKSPACE_STORAGE_SIZE || '10Gi';
@@ -84,6 +83,46 @@ export class K8sManager {
 
     // 创建 CoreV1Api
     this.k8sApi = this.kc.makeApiClient(k8s.CoreV1Api);
+  }
+
+  /**
+   * Static method to test K8s connection with a kubeconfig string
+   */
+  static async testConnection(kubeconfigContent: string, _namespace?: string): Promise<boolean> {
+    try {
+      const kc = new k8s.KubeConfig();
+      kc.loadFromString(kubeconfigContent);
+      const coreApi = kc.makeApiClient(k8s.CoreV1Api);
+      await coreApi.listNamespace(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  /**
+   * Create a K8sManager from kubeconfig string (for dynamic cluster connections)
+   */
+  static createFromKubeconfigString(kubeconfigContent: string, namespace?: string, skipTlsVerify?: boolean): K8sManager {
+    const manager = Object.create(K8sManager.prototype) as K8sManager;
+    manager.namespace = namespace || 'asdm-agentorbit';
+    manager.skipTlsVerify = skipTlsVerify ?? true;
+    manager.storageClass = process.env.STORAGE_CLASS || 'managed-csi';
+    manager.configStorageSize = process.env.CONFIG_STORAGE_SIZE || '1Gi';
+    manager.workspaceStorageSize = process.env.WORKSPACE_STORAGE_SIZE || '10Gi';
+    manager.imagePullSecret = process.env.IMAGE_PULL_SECRET || 'regcred';
+
+    // Load kubeconfig from string
+    manager.kc = new k8s.KubeConfig();
+    manager.kc.loadFromString(kubeconfigContent);
+
+    const cluster = manager.kc.getCurrentCluster();
+    manager.apiServerHost = cluster?.server || '';
+    const user = manager.kc.getCurrentUser();
+    manager.authToken = user?.token || '';
+
+    manager.k8sApi = manager.kc.makeApiClient(k8s.CoreV1Api);
+    return manager;
   }
 
   /**
@@ -199,71 +238,79 @@ export class K8sManager {
   // ==================== Pod 管理 ====================
 
   /**
-   * 创建 OpenClaw Pod
+   * Create an OpenClaw Pod
+   * Uses ImageConfig from images.json for all container runtime settings
    */
   async createPod(config: K8sInstanceConfig): Promise<any> {
     const podName = this.getPodName(config.instanceId);
-    const image = config.image || this.defaultImage;
 
-    // 准备环境变量
+    // Resolve image config from images.json
+    const imageConfigStorage = getImageConfigStorage();
+    const imageConfig = await imageConfigStorage.resolveImageConfig(config.image);
+    const image = imageConfig.image;
+
+    // Prepare environment variables
     const envVars = this.getTemplateEnvVars(config);
     envVars.push({ name: 'OPENCLAW_API_KEY', value: config.token });
-    envVars.push({ name: 'OPENCLAW_CONFIG_PATH', value: '/home/node/.openclaw/openclaw.json' });
+    envVars.push({ name: 'OPENCLAW_CONFIG_PATH', value: imageConfig.configFilePath });
 
-    // 解析资源限制
-    const memoryLimit = this.parseMemory(config.memory || '4Gi');
+    // Parse resource limits
+    const memoryLimit = this.parseMemory(config.memory || imageConfig.defaultMemory);
     const memoryRequest = Math.floor(memoryLimit / 2);
-    const cpuLimit = this.parseCpu(config.cpu || '2');
+    const cpuLimit = this.parseCpu(config.cpu || imageConfig.defaultCpu);
     const cpuRequest = Math.floor(cpuLimit / 2);
 
-    // 根据 memory 计算堆限制
+    // Calculate heap limit based on memory
     const heapLimitMB = Math.floor((memoryLimit * 0.7) / (1024 * 1024));
     envVars.push({ name: 'NODE_OPTIONS', value: `--max-old-space-size=${heapLimitMB}` });
 
-    // 渲染 openclaw.json 模板并创建 ConfigMap
+    // Render openclaw.json template and create ConfigMap
     const configMapName = this.getConfigMapName(config.instanceId);
     await this.createConfigMapFromTemplate(configMapName, config.instanceId, envVars);
 
-    // initContainer：写入配置文件 + 修复权限
+    // initContainer: copy config file + fix permissions
     const initContainer: k8s.V1Container = {
       name: 'init-permissions',
       image: image,
       command: [
         'sh', '-c',
         [
-          '# 如果配置文件不存在，从 ConfigMap 挂载路径复制',
-          'if [ ! -f /home/node/.openclaw/openclaw.json ]; then',
-          '  cp /config/openclaw.json /home/node/.openclaw/openclaw.json',
-          '  echo "[init] Copied openclaw.json from ConfigMap"',
-          'else',
-          '  echo "[init] openclaw.json already exists, skipping"',
-          'fi',
-          'chown -R 1000:1000 /home/node/.openclaw /home/node/workspace',
-          'chmod -R 755 /home/node/.openclaw /home/node/workspace',
+          `# If config file does not exist, copy from ConfigMap mount`,
+          `if [ ! -f ${imageConfig.configFilePath} ]; then`,
+          `  cp /config/openclaw.json ${imageConfig.configFilePath}`,
+          `  echo "[init] Copied openclaw.json from ConfigMap"`,
+          `else`,
+          `  echo "[init] openclaw.json already exists, skipping"`,
+          `fi`,
+          `chown -R 1000:1000 ${imageConfig.configMountPath} ${imageConfig.workspaceMountPath}`,
+          `chmod -R 755 ${imageConfig.configMountPath} ${imageConfig.workspaceMountPath}`,
         ].join('\n'),
       ],
       volumeMounts: [
-        { name: 'config', mountPath: '/home/node/.openclaw' },
-        { name: 'workspace', mountPath: '/home/node/workspace' },
+        { name: 'config', mountPath: imageConfig.configMountPath },
+        { name: 'workspace', mountPath: imageConfig.workspaceMountPath },
         { name: 'configmap', mountPath: '/config' },
       ],
       securityContext: { runAsUser: 0 },
     };
 
-    // 主容器
+    // K8s probe config from image config
+    const k8sProbes = imageConfig.k8sDefaults;
+
+    // Main container
     const mainContainer: k8s.V1Container = {
       name: 'openclaw',
       image: image,
-      command: ['node', 'openclaw.mjs', 'gateway', '--allow-unconfigured', '--bind', 'lan'],
-      ports: [{ containerPort: 18789, name: 'gateway', protocol: 'TCP' }],
+      command: imageConfig.command,
+      ports: [{ containerPort: imageConfig.containerPort, name: 'gateway', protocol: 'TCP' }],
       env: envVars,
       resources: {
         requests: { cpu: `${cpuRequest / 1e9}`, memory: `${memoryRequest}` },
         limits: { cpu: `${cpuLimit / 1e9}`, memory: `${memoryLimit}` },
       },
       volumeMounts: [
-        { name: 'config', mountPath: '/home/node/.openclaw' },
-        { name: 'workspace', mountPath: '/home/node/workspace' },
+        { name: 'config', mountPath: imageConfig.configMountPath },
+        { name: 'workspace', mountPath: imageConfig.workspaceMountPath },
       ],
       securityContext: {
         runAsUser: 1000,
@@ -271,18 +318,18 @@ export class K8sManager {
         runAsNonRoot: true,
       },
       livenessProbe: {
-        httpGet: { path: '/healthz', port: 18789 },
-        initialDelaySeconds: 60,
-        periodSeconds: 30,
-        timeoutSeconds: 10,
-        failureThreshold: 3,
+        httpGet: k8sProbes.livenessProbe.httpGet,
+        initialDelaySeconds: k8sProbes.livenessProbe.initialDelaySeconds,
+        periodSeconds: k8sProbes.livenessProbe.periodSeconds,
+        timeoutSeconds: k8sProbes.livenessProbe.timeoutSeconds,
+        failureThreshold: k8sProbes.livenessProbe.failureThreshold,
       },
       readinessProbe: {
-        httpGet: { path: '/readyz', port: 18789 },
-        initialDelaySeconds: 10,
-        periodSeconds: 10,
-        timeoutSeconds: 5,
-        failureThreshold: 3,
+        httpGet: k8sProbes.readinessProbe.httpGet,
+        initialDelaySeconds: k8sProbes.readinessProbe.initialDelaySeconds,
+        periodSeconds: k8sProbes.readinessProbe.periodSeconds,
+        timeoutSeconds: k8sProbes.readinessProbe.timeoutSeconds,
+        failureThreshold: k8sProbes.readinessProbe.failureThreshold,
       },
     };
 
@@ -558,10 +605,16 @@ export class K8sManager {
   // ==================== Service 管理 ====================
 
   /**
-   * 创建 ClusterIP Service
+   * Create a ClusterIP Service
    */
   async createService(instanceId: string): Promise<any> {
     const serviceName = this.getServiceName(instanceId);
+
+    // Resolve image config for the container port
+    const imageConfigStorage = getImageConfigStorage();
+    const imageConfig = await imageConfigStorage.getDefaultImageConfig();
+    const port = imageConfig.containerPort;
+
     const service: k8s.V1Service = {
       apiVersion: 'v1',
       kind: 'Service',
@@ -579,12 +632,12 @@ export class K8sManager {
           instance: instanceId,
         },
         ports: [{
-          port: 18789,
-          targetPort: 18789,
+          port,
+          targetPort: port,
           protocol: 'TCP',
           name: 'gateway',
         }],
-        // 默认 ClusterIP
+        // Default ClusterIP
       },
     };
 
@@ -702,25 +755,46 @@ export class K8sManager {
   // ==================== 网络接口（用于代理层） ====================
 
   /**
-   * 返回 HTTP 代理目标 URL（K8s API Server Service Proxy）
-   * 格式: https://{api-server}/api/v1/namespaces/{ns}/services/{svc}:18789/proxy/{path}
+   * Return HTTP proxy target URL (K8s API Server Service Proxy)
+   * Format: https://{api-server}/api/v1/namespaces/{ns}/services/{svc}:{port}/proxy/{path}
    */
   getServiceProxyUrl(instanceId: string, path: string = '/'): string {
     const serviceName = this.getServiceName(instanceId);
     const basePath = path.startsWith('/') ? path : `/${path}`;
-    return `${this.apiServerHost}/api/v1/namespaces/${this.namespace}/services/${serviceName}:18789/proxy${basePath}`;
+    // Use default port from image config; for proxy URL generation this is acceptable
+    const port = this.getDefaultContainerPort();
+    return `${this.apiServerHost}/api/v1/namespaces/${this.namespace}/services/${serviceName}:${port}/proxy${basePath}`;
   }
 
   /**
-   * 返回 WebSocket 代理目标 URL
-   * 格式: wss://{api-server}/api/v1/namespaces/{ns}/services/{svc}:18789/proxy/ws
+   * Return WebSocket proxy target URL
+   * Format: wss://{api-server}/api/v1/namespaces/{ns}/services/{svc}:{port}/proxy/ws
    */
   getServiceProxyWsUrl(instanceId: string, wsPath: string = '/ws'): string {
     const serviceName = this.getServiceName(instanceId);
-    // 将 https:// 替换为 wss://
     const wsBase = this.apiServerHost.replace(/^https:/, 'wss:');
     const path = wsPath.startsWith('/') ? wsPath : `/${wsPath}`;
-    return `${wsBase}/api/v1/namespaces/${this.namespace}/services/${serviceName}:18789/proxy${path}`;
+    const port = this.getDefaultContainerPort();
+    return `${wsBase}/api/v1/namespaces/${this.namespace}/services/${serviceName}:${port}/proxy${path}`;
+  }
+
+  /**
+   * Get default container port synchronously (for URL generation)
+   * Falls back to 18789 if image config is not available
+   */
+  private defaultContainerPort: number | null = null;
+  private getDefaultContainerPort(): number {
+    if (this.defaultContainerPort !== null) return this.defaultContainerPort;
+    // Synchronous fallback; the actual port will be resolved from image config during Pod creation
+    // For proxy URL generation, we use the default port
+    return 18789;
+  }
+
+  /**
+   * Set the default container port (called after image config is loaded)
+   */
+  setDefaultContainerPort(port: number): void {
+    this.defaultContainerPort = port;
   }
 
   /**
@@ -957,10 +1031,9 @@ export class K8sManager {
       return template;
     } catch (error: any) {
       console.warn(`[k8s-manager] Template not found at ${templatePath}: ${error?.message}`);
-      // 最小默认配置
+      // Minimal default config
       return JSON.stringify({
         gateway: {
-          port: 18789,
           mode: 'local',
           bind: 'lan',
           controlUi: {

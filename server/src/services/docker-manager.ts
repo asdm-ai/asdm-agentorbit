@@ -7,6 +7,7 @@ import Docker from 'dockerode';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { InstanceMetadata } from '../types/instance.js';
+import { getImageConfigStorage } from './image-config-storage.js';
 
 // Docker 容器配置
 export interface DockerContainerConfig {
@@ -38,20 +39,31 @@ export interface DockerConfig {
 
 export class DockerManager {
   private docker: Docker;
-  private defaultImage: string;
   private dataRoot: string;
 
   constructor(config?: DockerConfig) {
-    // 初始化 Docker 客户端
+    // Initialize Docker client
     this.docker = new Docker({
       socketPath: config?.socketPath || process.env.DOCKER_SOCKET || '/var/run/docker.sock',
       host: config?.host,
       port: config?.port
     });
 
-    this.defaultImage = process.env.OPENCLAW_IMAGE || 'asdmimages.azurecr.io/openclaw/asdm-openclaw:latest';
     const rawDir = process.env.OPENCLAW_DATA_DIR || path.join(process.cwd(), 'data', 'instances');
     this.dataRoot = path.resolve(rawDir);
+  }
+
+  /**
+   * Static method to test Docker connection with a specific socket path
+   */
+  static async testConnection(socketPath: string = '/var/run/docker.sock'): Promise<boolean> {
+    try {
+      const docker = new Docker({ socketPath });
+      await docker.ping();
+      return true;
+    } catch (error) {
+      return false;
+    }
   }
 
   /**
@@ -120,22 +132,20 @@ export class DockerManager {
   }
 
   /**
-   * 确保镜像可用（不存在则拉取）
+   * Ensure image is available (pull if not present)
    */
-  async ensureImage(imageName?: string): Promise<string> {
-    const image = imageName || this.defaultImage;
-    
-    const exists = await this.imageExists(image);
+  async ensureImage(imageName: string): Promise<string> {
+    const exists = await this.imageExists(imageName);
     if (!exists) {
-      console.log(`Image ${image} not found, pulling...`);
-      await this.pullImage(image, (event) => {
+      console.log(`Image ${imageName} not found, pulling...`);
+      await this.pullImage(imageName, (event) => {
         if (event.status) {
           console.log(`Pull: ${event.status}`);
         }
       });
     }
     
-    return image;
+    return imageName;
   }
 
   /**
@@ -220,51 +230,61 @@ export class DockerManager {
   }
 
   /**
-   * 创建并启动容器
+   * Create and start a container
    *
-   * OpenClaw 容器内部固定监听 18789 端口，
-   * 通过 Docker PortBindings 将宿主机端口映射到容器 18789。
+   * Uses ImageConfig from images.json for all container runtime settings
+   * (port, mount paths, command, health check, restart policy).
    */
   async createContainer(config: DockerContainerConfig): Promise<InstanceMetadata> {
     try {
-      // 确保镜像可用
-      const image = await this.ensureImage(config.image);
+      // Resolve image config from images.json
+      const imageConfigStorage = getImageConfigStorage();
+      const imageConfig = await imageConfigStorage.resolveImageConfig(config.image);
 
-      // 创建数据目录
+      // Ensure image is available
+      const image = await this.ensureImage(imageConfig.image);
+
+      // Create data directories
       const { configDir, workspaceDir } = await this.createInstanceDataDir(config.name);
 
-      // 容器内部端口固定为 18789
-      const CONTAINER_PORT = 18789;
+      const CONTAINER_PORT = imageConfig.containerPort;
 
-      // 准备环境变量
-      // 包含模板所需的配置变量，OpenClaw 会在加载 openclaw.json 时自动替换 ${VAR}
+      // Prepare environment variables
       const templateEnvVars = this.getTemplateEnvVars();
-      // 根据 memory 限制计算 Node.js 堆上限（使用内存的 70%）
-      const memoryBytes = this.parseMemory(config.memory || '4Gi');
+      // Calculate Node.js heap limit (70% of memory)
+      const memoryBytes = this.parseMemory(config.memory || imageConfig.defaultMemory);
       const heapLimitMB = Math.floor((memoryBytes * 0.7) / (1024 * 1024));
 
       const envVars: string[] = [
         `OPENCLAW_API_KEY=${config.token}`,
-        // 指定配置文件路径（容器以 node 用户运行，home 为 /home/node）
-        `OPENCLAW_CONFIG_PATH=/home/node/.openclaw/openclaw.json`,
+        `OPENCLAW_CONFIG_PATH=${imageConfig.configFilePath}`,
         `NODE_OPTIONS=--max-old-space-size=${heapLimitMB}`,
         ...templateEnvVars,
         ...(config.envVars ? Object.entries(config.envVars).map(([k, v]) => `${k}=${v}`) : [])
       ];
 
-      // 准备卷挂载（容器以 node 用户运行，挂载到 /home/node 下）
+      // Prepare volume mounts
       const binds = [
-        `${configDir}:/home/node/.openclaw`,
-        `${workspaceDir}:/home/node/workspace`
+        `${configDir}:${imageConfig.configMountPath}`,
+        `${workspaceDir}:${imageConfig.workspaceMountPath}`
       ];
 
-      // 创建容器
+      // Build health check config
+      const hc = imageConfig.healthCheck;
+      const healthCheck: Docker.HealthConfig = {
+        Test: hc.test,
+        Interval: hc.intervalSeconds * 1e9,           // seconds to nanoseconds
+        Timeout: hc.timeoutSeconds * 1e9,
+        Retries: hc.retries,
+        StartPeriod: hc.startPeriodSeconds * 1e9,
+      };
+
+      // Create container
       const container = await this.docker.createContainer({
         Image: image,
         name: `openclaw-${config.name}`,
         Env: envVars,
-        // 覆盖 CMD，添加 --bind 0.0.0.0 使 Gateway 可从宿主机访问
-        Cmd: ['node', 'openclaw.mjs', 'gateway', '--allow-unconfigured', '--bind', 'lan'],
+        Cmd: imageConfig.command,
         ExposedPorts: {
           [`${CONTAINER_PORT}/tcp`]: {}
         },
@@ -273,39 +293,29 @@ export class DockerManager {
             [`${CONTAINER_PORT}/tcp`]: [{ HostPort: config.port.toString() }]
           },
           Binds: binds,
-          Memory: this.parseMemory(config.memory || '2Gi'),
-          NanoCpus: this.parseCpu(config.cpu || '1'),
+          Memory: this.parseMemory(config.memory || imageConfig.defaultMemory),
+          NanoCpus: this.parseCpu(config.cpu || imageConfig.defaultCpu),
           RestartPolicy: {
-            Name: 'unless-stopped'
+            Name: imageConfig.restartPolicy
           }
         },
-        // 覆盖镜像内置 HEALTHCHECK，使用更短的间隔加快就绪检测
-        Healthcheck: {
-          Test: [
-            'CMD', 'node', '-e',
-            "fetch('http://127.0.0.1:18789/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-          ],
-          Interval: 5000000000,    // 5s
-          Timeout: 10000000000,    // 10s
-          Retries: 10,
-          StartPeriod: 15000000000 // 15s
-        }
+        Healthcheck: healthCheck,
       });
 
-      // 启动容器
+      // Start container
       await container.start();
 
-      // 获取容器信息
+      // Get container info
       const info = await container.inspect();
 
-      // 获取实例目录（configDir 的父目录）
+      // Get instance directory (parent of configDir)
       const instanceDir = path.dirname(configDir);
 
       return {
         containerId: info.Id.substring(0, 12),
         image: image,
-        cpu: config.cpu || '1',
-        memory: config.memory || '2Gi',
+        cpu: config.cpu || imageConfig.defaultCpu,
+        memory: config.memory || imageConfig.defaultMemory,
         dataPath: instanceDir,
         ports: {
           [CONTAINER_PORT]: config.port
@@ -353,21 +363,26 @@ export class DockerManager {
   }
 
   /**
-   * 删除容器
+   * Delete a container
    */
   async removeContainer(containerId: string, removeData: boolean = false): Promise<void> {
     try {
       const container = this.docker.getContainer(containerId);
       
-      // 获取容器信息以便清理数据
+      // Get container info for data cleanup
       let instanceDir: string | undefined;
       if (removeData) {
         try {
           const info = await container.inspect();
           const mounts = info.Mounts || [];
-          const configMount = mounts.find(m => m.Destination === '/home/node/.openclaw');
+          // Find the config mount to determine the instance directory
+          // Try to find mount by known config paths from image configs
+          const imageConfigStorage = getImageConfigStorage();
+          const configs = await imageConfigStorage.getAllImageConfigs();
+          const configMountPaths = configs.map(c => c.configMountPath);
+          const configMount = mounts.find(m => configMountPaths.includes(m.Destination));
           if (configMount && configMount.Source) {
-            // 提取实例目录（config 目录的父目录）
+            // Instance directory is the parent of the config mount source
             instanceDir = path.dirname(configMount.Source);
           }
         } catch (e) {
