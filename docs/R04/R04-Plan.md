@@ -66,7 +66,7 @@ graph TB
 
 | Phase | 任务 | 状态 | 交付物 |
 |-------|------|------|--------|
-| **Phase 0** | **前置修复与增强（release-r02 后）** | 🔶 进行中 | |
+| **Phase 0** | **前置修复与增强（release-r02 后）** | ✅ 已完成 | |
 | | 任务 0.1: 实例切换问题修复 | ✅ 已完成 | WebSocket 时序修复、会话隔离、自动选择增强 |
 | | 任务 0.2: 聊天与实例管理 UX 增强 | ✅ 已完成 | LoadingOverlay、useInstance 重构、chatStore 优化 |
 | | 任务 0.3: 部署配置调优 | ✅ 已完成 | docker-compose.yml、nginx.conf 更新 |
@@ -667,21 +667,117 @@ interface LoadingOverlayProps {
 
 优化 Docker 镜像构建和部署流程，提供一键部署脚本，让用户可以在受支持的 Linux 主机上通过一个命令完成 AgentOrbit 的部署。
 
+> **Phase 1 完成后的影响**：Phase 1 将模型配置从 `.env` 迁移到界面管理（`models/providers.json`），镜像运行时参数从硬编码迁移到 `infrastructures/images.json`。因此：
+> - `server/.env` 中的 `OPENCLAW_MODEL_*` 变量不再必需（首次启动时自动迁移到 `providers.json`）
+> - `OPENCLAW_IMAGE` 变量仍可使用（用于覆盖默认镜像地址，写入 `images.json`）
+> - 部署脚本需要引导用户通过界面完成模型配置，而非在 `.env` 中填写 API Key
+
 ### 任务 2.1: Dockerfile 优化
 
 优化现有的 Dockerfile，确保满足当前所有特性的部署需求。
+
+#### 当前状态分析
+
+**server/Dockerfile**（53 行）：
+- ✅ 两阶段构建（builder + production），基于 `node:22-alpine`
+- ✅ 使用 `corepack` 管理 pnpm 8.15.0
+- ✅ 非 root 用户 `nodejs` (uid/gid 1001)
+- ❌ 无 HEALTHCHECK 指令
+- ❌ 无 .dockerignore（构建上下文包含不必要的文件）
+- ❌ 未利用 pnpm store 缓存优化层
+
+**web/Dockerfile**（35 行）：
+- ✅ 两阶段构建，支持 `BASE_PATH` 构建参数
+- ✅ nginx:alpine 托管静态文件
+- ❌ nginx 以 root 用户运行（安全风险）
+- ❌ 无环境变量注入机制（如 API URL 等运行时配置）
+- ❌ 无 HEALTHCHECK 指令
 
 #### 优化内容
 
 | 优化项 | 当前状态 | 目标状态 | 说明 |
 |--------|---------|---------|------|
-| **Server Dockerfile** | 多阶段构建，node:22-alpine | 优化层缓存、减小镜像体积 | 合并 COPY 指令、利用 pnpm 缓存 |
-| **Web Dockerfile** | nginx:alpine 托管静态文件 | 优化层缓存、支持环境变量注入 | nginx 环境变量通过 envsubst 注入 |
-| **Node.js 版本** | 22-alpine | 22-alpine（保持） | 当前版本满足需求 |
-| **pnpm 版本** | 8.15.0 | 使用 packageManager 字段 | 与 workspace 配置一致 |
-| **非 root 用户** | server: nodejs(1001)，web: root | 统一非 root | web 也使用非 root 用户运行 nginx |
-| **健康检查** | 无 Docker 层 HEALTHCHECK | 添加 HEALTHCHECK 指令 | Docker 原生健康检查 |
-| **.dockerignore** | 无 | 添加 .dockerignore | 排除 node_modules、test、docs 等目录 |
+| **Server Dockerfile** | 多阶段构建，node:22-alpine | 优化层缓存、减小镜像体积 | 利用 pnpm store 挂载缓存、合并 COPY 指令 |
+| **Web Dockerfile** | nginx:alpine，root 用户 | 非 root + 环境变量注入 | 使用 `envsubst` 注入运行时配置，nginx 非 root 运行 |
+| **pnpm 版本** | 硬编码 8.15.0 | 使用 packageManager 字段 | 与 workspace `package.json` 中的 `packageManager` 字段一致 |
+| **健康检查** | 无 Docker 层 HEALTHCHECK | 添加 HEALTHCHECK 指令 | Docker 原生健康检查，与 docker-compose 健康检查配合 |
+| **.dockerignore** | 无 | 新增 | 排除 node_modules、test、docs、.env 等 |
+| **数据目录初始化** | 运行时自动创建 | 运行时自动创建（保持） | `server/data/` 目录由代码在首次启动时自动初始化 |
+
+#### 优化后的 Server Dockerfile 要点
+
+```dockerfile
+# Stage 1: Build — 利用 pnpm store 缓存
+FROM node:22-alpine AS builder
+RUN corepack enable && corepack prepare pnpm@8.15.0 --activate
+WORKDIR /app
+# 1. 先复制依赖声明文件（利用 Docker 层缓存）
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
+COPY server/package.json ./server/
+# 2. 安装依赖（--frozen-lockfile 确保一致性）
+RUN pnpm install --frozen-lockfile
+# 3. 复制源码并构建
+COPY server/ ./server/
+WORKDIR /app/server
+RUN pnpm build
+
+# Stage 2: Production
+FROM node:22-alpine
+RUN corepack enable && corepack prepare pnpm@8.15.0 --activate
+WORKDIR /app
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
+COPY server/package.json ./server/
+RUN pnpm install --prod --frozen-lockfile
+COPY --from=builder /app/server/dist ./server/dist
+# 复制 K8s 模板和配置文件（运行时需要）
+COPY server/config ./server/config
+WORKDIR /app/server
+# 创建非 root 用户和数据目录
+RUN addgroup -g 1001 -S nodejs && \
+    adduser -S nodejs -u 1001 && \
+    mkdir -p data uploads && \
+    chown -R nodejs:nodejs /app
+USER nodejs
+EXPOSE 3001
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
+  CMD node -e "fetch('http://localhost:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "dist/index.js"]
+```
+
+> **注意**：`server/config/templates/` 目录包含 K8s Pod/Service YAML 模板和 `openclaw.json` 配置模板，运行时需要这些文件来创建 Agent 实例。当前 Dockerfile 缺少 `COPY server/config` 指令，需要补充。
+
+#### 优化后的 Web Dockerfile 要点
+
+```dockerfile
+# Stage 1: Build
+FROM node:22-alpine AS builder
+ARG BASE_PATH=/
+RUN corepack enable && corepack prepare pnpm@8.15.0 --activate
+WORKDIR /app
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
+COPY web/package.json ./web/
+RUN pnpm install --frozen-lockfile
+COPY web/ ./web/
+WORKDIR /app/web
+RUN VITE_BASE_PATH=${BASE_PATH} pnpm build
+
+# Stage 2: Production
+FROM nginx:alpine
+# 使用非 root 用户运行 nginx
+RUN addgroup -S nginx-app && adduser -S nginx-app -G nginx-app && \
+    chown -R nginx-app:nginx-app /usr/share/nginx/html && \
+    chown -R nginx-app:nginx-app /var/cache/nginx && \
+    chown -R nginx-app:nginx-app /var/log/nginx && \
+    touch /var/run/nginx.pid && \
+    chown -R nginx-app:nginx-app /var/run/nginx.pid
+COPY --from=builder /app/web/dist /usr/share/nginx/html
+COPY web/nginx.conf /etc/nginx/conf.d/default.conf
+USER nginx-app
+EXPOSE 5183
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=10s \
+  CMD wget -qO- http://localhost:5183/ > /dev/null 2>&1 || exit 1
+CMD ["nginx", "-g", "daemon off;"]
+```
 
 #### 新增 .dockerignore 排除规则
 
@@ -697,28 +793,51 @@ interface LoadingOverlayProps {
 | __mocks__/ | Mock 数据目录 |
 | __tests__/ | 测试文件目录 |
 | *.test.ts / *.test.tsx | 测试源文件 |
+| server/data/*.json | 运行时数据文件（容器启动时自动初始化） |
+| cleanup.sh | 清理脚本 |
 
 #### 交付物
 
-- server/Dockerfile — 优化后
-- web/Dockerfile — 优化后
+- server/Dockerfile — 优化后（含 HEALTHCHECK、config 模板复制、--frozen-lockfile）
+- web/Dockerfile — 优化后（含非 root 用户、HEALTHCHECK）
 - .dockerignore — 新增
 
 ### 任务 2.2: docker-compose 优化
 
 优化 docker-compose.yml，支持完整的生产部署场景。
 
+#### 当前状态分析
+
+**docker-compose.yml**（28 行）：
+- ✅ 定义 web 和 server 两个服务
+- ✅ Web 服务端口映射 5183:5183
+- ✅ 支持通过 `BASE_PATH` 构建参数配置子路径
+- ✅ Server 服务通过 `env_file` 加载环境变量
+- ❌ **未挂载 Docker Socket** — 本机 Docker 模式无法创建 Agent 实例
+- ❌ **无数据持久化** — 容器重建后实例数据、配置丢失
+- ❌ **无健康检查** — 依赖 `depends_on` 仅为启动顺序，无法确认服务就绪
+- ❌ **无日志限制** — 日志可能无限增长导致磁盘满
+- ❌ **无自定义网络** — 使用默认 bridge 网络
+- ❌ **无版本标签** — 镜像使用 latest 标签
+
 #### 优化内容
 
 | 优化项 | 当前状态 | 目标状态 | 说明 |
 |--------|---------|---------|------|
-| **镜像版本** | latest 标签 | 支持版本参数 | 通过 .env 或 build args 指定版本 |
-| **Docker Socket 挂载** | 无 | 默认挂载 | 本机模式必需（创建 Agent 实例需要），docker-compose 默认启用 |
-| **数据持久化** | 无 volume | 添加 named volume | 实例数据、上传文件持久化 |
-| **日志配置** | 默认 | 限制日志大小 | json-file 驱动 + max-size/max-file |
-| **健康检查依赖** | 无 | depends_on condition: service_healthy | 等待服务健康后再启动依赖 |
-| **网络** | 默认 bridge | 自定义网络 | 明确网络隔离 |
-| **环境变量模板** | 部分通过 env_file | 提供 .env.example | 完整的环境变量说明 |
+| **Docker Socket 挂载** | ❌ 无 | ✅ 默认挂载 | 本机模式必需（创建 Agent 实例需要） |
+| **数据持久化** | ❌ 无 volume | ✅ named volume | 基础设施配置、实例数据、模型配置、上传文件持久化 |
+| **健康检查** | ❌ 无 | ✅ healthcheck | Docker Compose 原生健康检查 |
+| **健康检查依赖** | 仅 depends_on | depends_on + condition: service_healthy | 等待 Server 健康后再启动 Web |
+| **日志配置** | 默认无限制 | json-file + max-size/max-file | 限制日志大小防止磁盘满 |
+| **自定义网络** | 默认 bridge | agentorbit-net | 明确网络隔离 |
+| **镜像版本** | latest | 支持 IMAGE_TAG 变量 | 通过 .env 指定版本 |
+| **环境变量模板** | server/.env.example（部分） | 完整 .env.example | 反映 Phase 1 后的配置变化 |
+
+> **Phase 1 后 .env 的变化**：
+> - `OPENCLAW_MODEL_*` 变量仍可在 `.env` 中设置（首次启动自动迁移到 `providers.json`），但不再推荐
+> - 推荐方式：部署后通过 Settings 界面配置模型 API Key，避免在 `.env` 文件中明文存储
+> - `OPENCLAW_IMAGE` 仍可通过 `.env` 覆盖默认镜像地址
+> - 新增 `OPENCLAW_GATEWAY_PASSWORD` 等认证相关变量（Agent 实例需要）
 
 #### 目标 docker-compose.yml 配置要点
 
@@ -726,44 +845,58 @@ interface LoadingOverlayProps {
 
 | 配置项 | 值 |
 |--------|-----|
-| 镜像 | asdmimages.azurecr.io/agentorbit/asdm-agentorbit-web |
-| 端口映射 | 5183:5183 |
-| 依赖 | asdm-agentorbit-server（需 healthy） |
-| 数据卷 | uploads-data → /app/uploads |
+| 镜像 | asdmimages.azurecr.io/agentorbit/asdm-agentorbit-web:${IMAGE_TAG:-latest} |
+| 端口映射 | ${PORT:-5183}:5183 |
+| 依赖 | asdm-agentorbit-server（需 service_healthy） |
 | 重启策略 | unless-stopped |
-| 健康检查 | wget -qO- http://localhost:5183/ > /dev/null || exit 1，间隔 30s，超时 5s，重试 3 次 |
+| 健康检查 | wget -qO- http://localhost:5183/ > /dev/null 2>&1 \|\| exit 1，间隔 30s，超时 5s，重试 3 次 |
+| 日志配置 | json-file，max-size 10m，max-file 3 |
 
 **Server 服务**：
 
 | 配置项 | 值 |
 |--------|-----|
-| 镜像 | asdmimages.azurecr.io/agentorbit/asdm-agentorbit-server |
+| 镜像 | asdmimages.azurecr.io/agentorbit/asdm-agentorbit-server:${IMAGE_TAG:-latest} |
 | 暴露端口 | 3001（仅内部访问） |
 | 环境变量 | 通过 env_file 加载 ./server/.env |
-| 数据卷 | instances-data → /app/server/data |
-| 数据卷 | uploads-data → /app/server/uploads |
-| 数据卷 | /var/run/docker.sock → /var/run/docker.sock（默认挂载，本机 Docker 模式） |
+| 数据卷 | agentorbit-data → /app/server/data（含 infrastructures/、instances/、models/ 子目录） |
+| 数据卷 | agentorbit-uploads → /app/server/uploads |
+| 数据卷 | /var/run/docker.sock:/var/run/docker.sock（默认挂载，本机 Docker 模式） |
 | 重启策略 | unless-stopped |
-| 健康检查 | node -e "fetch('http://localhost:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"，间隔 30s，超时 5s，重试 3 次 |
-| 日志驱动 | json-file，max-size 10m，max-file 5 |
+| 健康检查 | node -e "fetch('http://localhost:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"，间隔 30s，超时 5s，重试 3 次，启动宽限 15s |
+| 日志配置 | json-file，max-size 10m，max-file 5 |
 
 **数据卷**：
 
-| 卷名 | 用途 |
-|------|------|
-| instances-data | 实例持久化数据 |
-| uploads-data | 用户上传文件 |
+| 卷名 | 容器路径 | 用途 |
+|------|---------|------|
+| agentorbit-data | /app/server/data | 基础设施配置（docker.json、kubernetes.json、images.json）、实例数据（instances.json）、模型配置（providers.json、agent-config.json） |
+| agentorbit-uploads | /app/server/uploads | 用户上传文件 |
+
+> **数据卷设计说明**：Phase 1 后数据目录结构为 `data/infrastructures/`、`data/instances/`、`data/models/`，使用单一 named volume `agentorbit-data` 挂载整个 `data/` 目录，简化卷管理。运行时各子目录和 JSON 文件由服务自动初始化。
 
 **网络**：
 
 | 配置 | 值 |
 |------|-----|
 | 网络名称 | agentorbit-net |
+| 驱动 | bridge |
+
+**Docker Socket 挂载策略**：
+
+```yaml
+volumes:
+  # 默认挂载 Docker Socket（本机 Docker 模式）
+  # 如需禁用，注释以下行并设置 ENABLE_DOCKER=false
+  - /var/run/docker.sock:/var/run/docker.sock
+```
+
+> 通过 `ENABLE_DOCKER` 环境变量控制是否启用本机 Docker 模式。当设为 `false` 时，Server 不挂载 Docker Socket，仅支持 K8s 模式创建实例。
 
 #### 交付物
 
 - docker-compose.yml — 优化后
-- .env.example — 环境变量模板（含完整说明）
+- server/.env.example — 更新环境变量模板（反映 Phase 1 后的变化，标注推荐配置方式）
 
 ### 任务 2.3: 一键部署脚本
 
@@ -798,15 +931,20 @@ interface LoadingOverlayProps {
 | 步骤 | 说明 |
 |------|------|
 | 1. 前置检查 | 检查 OS、CPU、内存、磁盘、Docker 版本和运行状态、端口占用 |
-| 2. 系统准备 | 安装 Docker 如果缺失，配置镜像加速 |
+| 2. 系统准备 | 安装 Docker（如果缺失），配置镜像加速 |
 | 3. 获取代码 | git clone 或下载 release 包 |
-| 4. 配置环境变量 | 交互式填写 .env（部署路径、是否启用本机 Docker 模式、Agent 镜像地址等） |
+| 4. 配置环境变量 | 生成 `server/.env`（基础配置：端口、Docker Socket、日志级别等） |
 | 5. 构建镜像 | docker compose build |
 | 6. 启动服务 | docker compose up -d |
-| 7. 健康检查 | 等待服务就绪，验证 Docker Socket 连通性 |
-| 8. 初始化基础设施配置 | 自动创建 Localhost Docker 配置（系统内置） |
-| 9. 输出访问信息 | 输出访问 URL、默认账号等 |
-| 10. 清理 | 可选：移除构建缓存 |
+| 7. 健康检查 | 等待服务就绪（轮询 /health 端点），验证 Docker Socket 连通性 |
+| 8. 输出访问信息 | 输出访问 URL、提示下一步操作（通过 Settings 界面配置模型 API Key） |
+| 9. 清理 | 可选：移除构建缓存 |
+
+> **Phase 1 后的部署流程变化**：
+> - 不再需要交互式填写 `OPENCLAW_MODEL_API_KEY` 等模型配置
+> - 部署完成后，用户通过 Web 界面的 Settings → Model Config 添加模型提供者
+> - 系统启动时自动初始化 `localhost` Docker 主机配置和默认镜像配置
+> - 如果 `server/.env` 中存在 `OPENCLAW_MODEL_*` 变量，首次启动会自动迁移到 `providers.json`
 
 #### 脚本参数
 
@@ -815,13 +953,16 @@ interface LoadingOverlayProps {
 | --version | 指定版本（git tag 或 branch） | main |
 | --port | Web 服务端口 | 5183 |
 | --base-path | 部署子路径 | / |
-| --data-dir | 数据存储目录 | ./data |
+| --data-dir | 数据存储目录（宿主机路径，用于 bind mount） | ./data |
 | --no-docker | 不挂载 Docker Socket（不启用本机 Docker 模式） | 关闭 |
+| --use-bind-mount | 使用 bind mount 替代 named volume（数据存储到指定目录） | 关闭 |
 | --skip-check | 跳过前置条件检查 | 关闭 |
 | --non-interactive | 非交互模式（CI/CD 场景，使用默认配置） | 关闭 |
 | --uninstall | 卸载 AgentOrbit（停止容器、删除数据） | 关闭 |
 
-> **端口注入机制**：`--port` 参数通过 `sed` 替换 docker-compose.yml 中的端口映射（将默认 `5183:5183` 替换为 `${PORT}:5183`），然后执行 `docker compose up -d`。若使用自定义端口，脚本会同时更新 .env 中的相关配置（如回调 URL）。
+> **端口注入机制**：`--port` 参数通过环境变量 `PORT` 传入 docker-compose（`PORT=${PORT} docker compose up -d`），docker-compose.yml 中使用 `${PORT:-5183}` 引用。
+
+> **数据存储策略**：默认使用 Docker named volume（`agentorbit-data`、`agentorbit-uploads`），数据由 Docker 管理。使用 `--data-dir` + `--use-bind-mount` 时，数据直接存储在指定目录（便于备份和迁移）。
 
 #### 使用示例
 
@@ -830,7 +971,9 @@ interface LoadingOverlayProps {
 | 基本部署（默认启用本机 Docker 模式） | curl -fsSL https://raw.githubusercontent.com/asdm-agentorbit/main/deploy.sh \| bash |
 | 指定版本和端口 | bash deploy.sh --version v1.0.0 --port 8080 |
 | 仅 Web + Server 部署（不挂载 Docker Socket） | bash deploy.sh --no-docker |
+| 数据存储到指定目录 | bash deploy.sh --data-dir /opt/agentorbit/data --use-bind-mount |
 | 静默部署（CI/CD 场景） | bash deploy.sh --skip-check --non-interactive |
+| 子路径部署 | bash deploy.sh --base-path /_digidev |
 
 #### 交付物
 
@@ -849,12 +992,15 @@ interface LoadingOverlayProps {
 | 2 | 全新部署 | 在干净环境中完整部署成功 |
 | 3 | 镜像构建 | Docker 镜像构建无错误 |
 | 4 | 服务启动 | 两个容器均进入 healthy 状态 |
-| 5 | Web 访问 | 浏览器可访问 Web 界面 |
+| 5 | Web 访问 | 浏览器可访问 Web 界面（HTTP 200） |
 | 6 | API 健康 | /health 端点返回正常 |
-| 7 | 数据持久化 | 重启容器后数据不丢失 |
-| 8 | 版本升级 | 使用 --version 参数升级成功 |
-| 9 | 卸载清理 | --uninstall 正确清理所有资源 |
-| 10 | 端口冲突 | 端口被占用时给出明确提示 |
+| 7 | 基础设施初始化 | Localhost Docker 配置自动创建，默认镜像配置存在 |
+| 8 | 数据持久化 | 重启容器后数据（instances.json、providers.json）不丢失 |
+| 9 | Docker Socket 连通 | 通过 API 测试 Docker 连接，返回 connected 状态 |
+| 10 | 版本升级 | 使用 --version 参数升级成功 |
+| 11 | 卸载清理 | --uninstall 正确清理所有资源 |
+| 12 | 端口冲突 | 端口被占用时给出明确提示 |
+| 13 | 模型配置迁移 | .env 中 OPENCLAW_MODEL_* 变量自动迁移到 providers.json |
 
 #### 交付物
 
@@ -862,11 +1008,14 @@ interface LoadingOverlayProps {
 
 #### 验收标准（Phase 2 整体）
 
-- Dockerfile 构建的镜像体积合理（< 500MB）
-- docker-compose 支持生产环境的所有配置需求
+- Dockerfile 构建的镜像体积合理（server < 300MB，web < 50MB）
+- docker-compose 支持生产环境的所有配置需求（Docker Socket、数据持久化、健康检查、日志限制）
 - 一键部署脚本在 Ubuntu 22.04 上通过全部验证测试
 - 部署脚本提供清晰的错误提示和帮助信息
-- .env.example 包含所有环境变量的完整说明
+- server/.env.example 包含所有环境变量的完整说明，并标注 Phase 1 后的推荐配置方式
+- Docker Socket 正确挂载，可通过 API 创建 Docker 实例
+- 数据持久化验证通过（容器重建后配置和数据保留）
+- 非 root 用户安全运行（server 和 web 均不以 root 运行）
 
 ---
 
@@ -983,29 +1132,29 @@ interface LoadingOverlayProps {
 | 3 | server/src/services/instance-manager.ts | 1.4/1.5 | 按基础设施 ID 选择连接，创建实例时使用默认模型提供者配置注入环境变量 |
 | 4 | server/src/types/instance.ts | 1.5 | Instance 模型新增 infrastructureId 字段 |
 | 5 | server/src/index.ts | 1.2/1.3 | 注册基础设施管理和模型配置路由 |
-| 6 | server/Dockerfile | 2.1 | 优化层缓存、健康检查 |
-| 7 | web/Dockerfile | 2.1 | 优化层缓存、非 root 用户 |
-| 8 | docker-compose.yml | 2.2 | 数据持久化、健康检查依赖、日志配置 |
+| 6 | server/Dockerfile | 2.1 | 优化层缓存、HEALTHCHECK、--frozen-lockfile、补充 config 模板复制 |
+| 7 | web/Dockerfile | 2.1 | 非 root 用户运行 nginx、HEALTHCHECK |
+| 8 | docker-compose.yml | 2.2 | Docker Socket 挂载、数据持久化（named volume）、健康检查、日志配置、自定义网络、版本参数 |
 | 9 | web/src/services/apiClient.ts | 1.6 | 新增基础设施和模型配置管理 API 方法 |
 | 10 | web/src/components/instance/CreateInstanceDialog.tsx | 1.5 | 新增基础设施选择 |
 | 11 | web/src/components/instance/InstanceCard.tsx | 1.5 | 显示基础设施名称 |
 | 12 | web/src/types/index.ts | 1.6 | 导出 infrastructure 和 model-config 类型 |
 | 13 | docs/Planning/AgentOrbit-Product-Overview.md | — | 更新 R04 范围：从"multi-agent image support"改为"configurability & deployability" |
 | 14 | web/src/pages/SettingsPage.tsx | 1.6 | 扩展：新增基础设施配置和模型配置标签页（已有文件） |
-| 15 | .dockerignore | 2.1 | 补充部署相关排除规则（已有文件） |
-| 16 | .env.example | 2.2 | 补充 R04 新增环境变量说明（已有文件） |
+| 15 | .dockerignore | 2.1 | 新增 .dockerignore（排除 node_modules、docs、tests、.env 等） |
+| 16 | server/.env.example | 2.2 | 更新环境变量模板，标注 Phase 1 后推荐配置方式（模型配置迁移说明） |
 
 ---
 
 ## 实施顺序建议
 
-1. **Phase 1 按顺序实施**：1.1（基础设施数据/存储）→ 1.2（基础设施 API）→ 1.3（模型配置数据/存储/API）→ 1.4（DockerManager/K8sManager 改造）→ 1.5（实例创建基础设施选择）→ 1.6（统一前端界面）
-2. **Phase 2 可与 Phase 1 并行**：部署优化不依赖可配置性改动
-3. **Phase 3 在 Phase 1/2 完成后**：手册编写需要基于最终实现
-4. **任务依赖关系**：
-   - 1.6（前端界面）依赖 1.2 和 1.3（需要 API 就绪）
-   - 1.5 依赖 1.4（需要 Manager 改造完成）
-   - 1.3 可与 1.1/1.2 并行开发（模型配置与基础设施配置独立）
+1. ~~**Phase 1 按顺序实施**~~：✅ 已完成
+2. **Phase 2 按顺序实施**：2.1（Dockerfile 优化 + .dockerignore）→ 2.2（docker-compose 优化 + .env.example 更新）→ 2.3（一键部署脚本）→ 2.4（部署验证测试）
+3. **Phase 3 在 Phase 2 完成后**：手册编写需要基于最终实现
+4. **Phase 2 内部依赖关系**：
+   - 2.2 依赖 2.1（docker-compose 健康检查依赖 Dockerfile 中的 HEALTHCHECK）
+   - 2.3 依赖 2.1 和 2.2（部署脚本基于优化后的 Dockerfile 和 docker-compose）
+   - 2.4 依赖 2.3（验证脚本基于部署脚本）
 
 ---
 
@@ -1013,12 +1162,14 @@ interface LoadingOverlayProps {
 
 | 风险 | 影响 | 应对措施 |
 |------|------|---------|
-| Docker Socket 权限 | 容器内进程需要访问宿主机的 Docker Socket | 使用正确的用户权限和文件权限控制 |
+| Docker Socket 权限 | 容器内进程需要访问宿主机的 Docker Socket | docker-compose 默认挂载 Docker Socket，使用 `--no-docker` 参数可禁用；容器内以 nodejs(1001) 用户运行，需确保 Socket 文件权限允许访问 |
 | kubeconfig 敏感信息存储 | kubeconfig 含有集群认证凭据 | 敏感字段加密存储（后续迭代），当前使用文件权限控制 |
 | 多基础设施并发管理 | 多个 DockerManager/K8sManager 实例可能带来资源开销 | 使用连接池/懒加载，不活跃的连接自动断开释放 |
 | 部署脚本兼容性 | 不同 Linux 发行版差异 | 充分的前置检查 + 清晰的错误提示 |
-| 数据迁移 | 现有环境变量配置的用户迁移到界面配置 | 提供迁移脚本，自动从环境变量初始化：1) 自动创建 Localhost Docker（系统内置）；2) .env 中的模型配置为默认模型提供者 |
-| API Key 安全风险 | 模型 API Key 明文存储在配置文件中 | 敏感字段加密存储（后续迭代），当前使用文件权限控制，前端传输使用 HTTPS |
+| 数据迁移（✅ 已解决） | 现有环境变量配置的用户迁移到界面配置 | Phase 1 已实现自动迁移：首次启动时从 .env 读取 OPENCLAW_MODEL_* 变量创建默认模型提供者 |
+| API Key 安全风险 | 模型 API Key 明文存储在配置文件中 | API 响应中脱敏显示，编辑时保留原值；建议部署后通过界面配置而非 .env；后续迭代支持加密存储 |
 | 手册维护成本 | 功能迭代后手册可能过时 | 手册与代码同仓库，代码变更时同步更新文档 |
+| 非 root nginx 权限 | Web 容器以非 root 运行 nginx 需要特殊配置 | nginx 默认监听 80 端口需要 root 权限，使用 5183 非特权端口可避免此问题；需确保日志和缓存目录权限正确 |
 
 > **已移除的风险项**：SSH 连接稳定性、SSH 凭据安全 — 当前版本暂不支持 SSH 远程模式。
+> **已解决的风险**：数据迁移 — Phase 1 已实现 `model-config-storage.ts` 的 `createProviderFromEnv()` 自动迁移逻辑。
