@@ -366,7 +366,7 @@ start_web() {
 
   if [[ "${DAEMON}" == true ]]; then
     cd "${SCRIPT_DIR}/web"
-    nohup node node_modules/.bin/vite preview --port "${PORT}" --host > "${LOG_DIR}/web.log" 2>&1 &
+    nohup bash node_modules/.bin/vite preview --port "${PORT}" --host > "${LOG_DIR}/web.log" 2>&1 &
     cd "${SCRIPT_DIR}"
     save_pid "web" "$!"
     success "Web started (PID: $!, log: ${LOG_DIR}/web.log)"
