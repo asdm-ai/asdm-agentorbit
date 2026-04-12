@@ -104,8 +104,20 @@ public/
 tmp/
 temp/
 
-# Instance data
-server/data/instances/
+# Server data directory (instances, infrastructures, models, images, etc.)
+# Ignore all data files but keep .gitkeep for directory structure
+server/data/instances/*
+!server/data/instances/.gitkeep
+server/data/infrastructures/*
+!server/data/infrastructures/.gitkeep
+server/data/models/*
+!server/data/models/.gitkeep
+
+# Uploads directory
+server/uploads/
+
+# Development PID files
+server/.server-dev.pid
 
 # Test artifacts
 server/test-data/
