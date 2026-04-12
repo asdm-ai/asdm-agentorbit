@@ -346,16 +346,12 @@ start_server() {
 
   cd "${SCRIPT_DIR}"
 
-  # Export environment for the server process
-  export PORT="${SERVER_PORT}"
-  export OPENCLAW_DATA_DIR="${DATA_DIR}/instances"
-
   if [[ "${DAEMON}" == true ]]; then
-    nohup node server/dist/index.js > "${LOG_DIR}/server.log" 2>&1 &
+    PORT="${SERVER_PORT}" OPENCLAW_DATA_DIR="${DATA_DIR}/instances" nohup node server/dist/index.js > "${LOG_DIR}/server.log" 2>&1 &
     save_pid "server" "$!"
     success "Server started (PID: $!, log: ${LOG_DIR}/server.log)"
   else
-    node server/dist/index.js
+    PORT="${SERVER_PORT}" OPENCLAW_DATA_DIR="${DATA_DIR}/instances" node server/dist/index.js
   fi
 }
 
