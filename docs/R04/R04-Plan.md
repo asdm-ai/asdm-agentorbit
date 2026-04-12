@@ -80,7 +80,7 @@ graph TB
 | **Phase 2** | **可部署性改进** | ⏳ 待开始 | |
 | | 任务 2.1: Dockerfile 优化 | ⏳ 待开始 | 优化后的 Dockerfile |
 | | 任务 2.2: docker-compose 优化 | ⏳ 待开始 | 优化后的 docker-compose.yml |
-| | 任务 2.3: 一键部署脚本 | ⏳ 待开始 | deploy.sh 部署脚本 |
+| | 任务 2.3: 一键部署脚本 | ⏳ 待开始 | deploy.sh + dev-setup.sh 部署脚本 |
 | | 任务 2.4: 部署验证测试 | ⏳ 待开始 | 端到端部署验证 |
 | **Phase 3** | **用户手册编写** | ⏳ 待开始 | |
 | | 任务 3.1: 管理员部署手册 | ⏳ 待开始 | docs/handbook/admin-guide.md |
@@ -900,7 +900,18 @@ volumes:
 
 ### 任务 2.3: 一键部署脚本
 
-创建 deploy.sh 脚本，在受支持的 Linux 发行版上一键完成 AgentOrbit 的部署。
+提供两个独立的脚本入口，分别用于生产部署和开发测试：
+
+| 脚本 | 入口 | 用途 | 适用场景 |
+|------|------|------|---------|
+| **deploy.sh** | 一键部署（Docker Compose） | **生产部署**（推荐） | 生产环境、预发布环境、快速体验 |
+| **dev-setup.sh** | 源码启动 | **开发测试**（仅限） | 本地开发、功能调试、二次开发 |
+
+> **⚠️ 重要**：源码启动方式（`dev-setup.sh`）**仅推荐用于开发和测试**，不适用于生产环境。生产环境请使用 `deploy.sh`（Docker Compose 方式），该方式提供更好的隔离性、可复现性和安全性。
+>
+> **两种方式的区别**：
+> - `deploy.sh`（Docker Compose）：AgentOrbit 自身运行在容器中，环境隔离、版本锁定、自动重启、日志管理，适合生产部署
+> - `dev-setup.sh`（源码启动）：AgentOrbit 直接运行在宿主机上，代码热更新方便、调试信息完整，但缺乏进程守护和资源隔离，仅限开发测试
 
 #### 支持的发行版
 
@@ -915,18 +926,34 @@ volumes:
 
 脚本启动时自动检查：
 
+**deploy.sh（Docker Compose 部署）**：
+
 | 检查项 | 检查方式 | 最低要求 |
 |--------|---------|---------|
 | 操作系统 | cat /etc/os-release | 受支持的发行版 |
-| CPU | nproc | >= 2 核 |
-| 内存 | free -g | >= 4GB |
+| CPU | nproc | >= 4 核 |
+| 内存 | free -g | >= 16GB |
 | 磁盘 | df -h / | >= 20GB 可用 |
 | Docker | docker --version | >= 24.0 |
 | Docker Compose | docker compose version | >= 2.20 |
 | Docker 运行状态 | docker info | Docker daemon 运行中 |
 | 端口可用性 | ss -tlnp | 5183 端口未被占用 |
 
+**dev-setup.sh（源码启动）**：
+
+| 检查项 | 检查方式 | 最低要求 |
+|--------|---------|---------|
+| 操作系统 | cat /etc/os-release | 受支持的发行版（仅提示，不强制） |
+| CPU | nproc | >= 4 核（仅提示，不强制） |
+| 内存 | free -g | >= 16GB（仅提示，不强制） |
+| Node.js | node --version | >= 20.0 |
+| pnpm | pnpm --version | >= 8.0 |
+| Git | git --version | >= 2.30 |
+| 端口可用性 | ss -tlnp | 3001 和 5183 端口未被占用 |
+
 #### 脚本流程
+
+**deploy.sh — Docker Compose 部署（生产推荐）**
 
 | 步骤 | 说明 |
 |------|------|
@@ -940,6 +967,30 @@ volumes:
 | 8. 输出访问信息 | 输出访问 URL、提示下一步操作（通过 Settings 界面配置模型 API Key） |
 | 9. 清理 | 可选：移除构建缓存 |
 
+**dev-setup.sh — 源码启动部署（仅开发测试）**
+
+| 步骤 | 说明 |
+|------|------|
+| 1. 前置检查 | 检查 OS、CPU、内存（仅提示）、Node.js 版本、pnpm 版本、Git、端口占用 |
+| 2. 系统准备 | 安装 Node.js（如果缺失，通过 nvm 或包管理器）、安装 pnpm |
+| 3. 获取代码 | git clone |
+| 4. 安装依赖 | pnpm install |
+| 5. 配置环境变量 | 生成 `server/.env`（基础配置：端口、Docker Socket、日志级别等） |
+| 6. 构建项目 | pnpm run build（含 server 和 web） |
+| 7. 启动服务 | 前台启动 server 和 web（开发模式），或使用 `--daemon` 后台运行 |
+| 8. 健康检查 | 等待服务就绪（轮询 /health 端点），验证 Docker Socket 连通性 |
+| 9. 输出访问信息 | 输出访问 URL、提示下一步操作（通过 Settings 界面配置模型 API Key），**提示"此方式仅用于开发测试，生产环境请使用 deploy.sh"** |
+
+> **源码启动的 Web 服务方式**（仅开发测试）：
+> - **推荐**：使用 `pnpm dev` 同时启动 server 和 web 开发服务器（支持热更新）
+> - **备选**：使用 `pnpm preview`（Vite 预览服务器）托管 `web/dist/` 静态文件
+> - 如需模拟生产环境，可使用系统 nginx 托管 `web/dist/` 静态文件 + 反向代理到 `localhost:3001`
+
+> **源码启动的进程管理**（仅开发测试）：
+> - 默认前台运行（开发模式），方便查看日志和调试
+> - 使用 `--daemon` 参数时通过 `nohup` + `&` 后台运行，日志输出到 `logs/` 目录
+> - 提供 `dev-setup.sh start|stop|restart|status` 管理命令
+
 > **Phase 1 后的部署流程变化**：
 > - 不再需要交互式填写 `OPENCLAW_MODEL_API_KEY` 等模型配置
 > - 部署完成后，用户通过 Web 界面的 Settings → Model Config 添加模型提供者
@@ -948,23 +999,42 @@ volumes:
 
 #### 脚本参数
 
+**deploy.sh（Docker Compose 部署）**：
+
 | 参数 | 说明 | 默认值 |
 |------|------|--------|
 | --version | 指定版本（git tag 或 branch） | main |
 | --port | Web 服务端口 | 5183 |
 | --base-path | 部署子路径 | / |
-| --data-dir | 数据存储目录（宿主机路径，用于 bind mount） | ./data |
+| --data-dir | 数据存储目录（宿主机路径，用于 bind mount） | named volume |
 | --no-docker | 不挂载 Docker Socket（不启用本机 Docker 模式） | 关闭 |
-| --use-bind-mount | 使用 bind mount 替代 named volume（数据存储到指定目录） | 关闭 |
+| --use-bind-mount | 使用 bind mount 替代 named volume（需配合 --data-dir） | 关闭 |
 | --skip-check | 跳过前置条件检查 | 关闭 |
 | --non-interactive | 非交互模式（CI/CD 场景，使用默认配置） | 关闭 |
 | --uninstall | 卸载 AgentOrbit（停止容器、删除数据） | 关闭 |
 
-> **端口注入机制**：`--port` 参数通过环境变量 `PORT` 传入 docker-compose（`PORT=${PORT} docker compose up -d`），docker-compose.yml 中使用 `${PORT:-5183}` 引用。
+**dev-setup.sh（源码启动，仅开发测试）**：
 
-> **数据存储策略**：默认使用 Docker named volume（`agentorbit-data`、`agentorbit-uploads`），数据由 Docker 管理。使用 `--data-dir` + `--use-bind-mount` 时，数据直接存储在指定目录（便于备份和迁移）。
+| 参数 | 说明 | 默认值 |
+|------|------|--------|
+| --port | Web 服务端口 | 5183 |
+| --server-port | Server 服务端口 | 3001 |
+| --data-dir | 数据存储目录 | ./data |
+| --install-deps | 自动安装缺失的依赖（Node.js、pnpm） | 关闭 |
+| --daemon | 后台运行模式（默认前台运行，方便调试） | 关闭 |
+| --skip-check | 跳过前置条件检查 | 关闭 |
+| --non-interactive | 非交互模式 | 关闭 |
+| --uninstall | 停止进程、清理数据 | 关闭 |
+
+> **deploy.sh 端口注入机制**：`--port` 参数通过环境变量 `PORT` 传入 docker-compose（`PORT=${PORT} docker compose up -d`），docker-compose.yml 中使用 `${PORT:-5183}` 引用。
+
+> **dev-setup.sh 数据存储策略**：默认使用项目目录下的 `./data`，可通过 `--data-dir` 指定路径。
+
+> **dev-setup.sh 启动时提示**：脚本启动时会显示醒目提示："⚠️ 此方式仅用于开发测试，不适用于生产环境。生产环境请使用 deploy.sh。"
 
 #### 使用示例
+
+**deploy.sh（Docker Compose 部署，生产推荐）**：
 
 | 场景 | 命令 |
 |------|------|
@@ -974,11 +1044,26 @@ volumes:
 | 数据存储到指定目录 | bash deploy.sh --data-dir /opt/agentorbit/data --use-bind-mount |
 | 静默部署（CI/CD 场景） | bash deploy.sh --skip-check --non-interactive |
 | 子路径部署 | bash deploy.sh --base-path /_digidev |
+| 卸载 | bash deploy.sh --uninstall |
+
+**dev-setup.sh（源码启动，仅开发测试）**：
+
+| 场景 | 命令 |
+|------|------|
+| 基本启动（开发模式，前台运行） | bash dev-setup.sh |
+| 自动安装依赖 | bash dev-setup.sh --install-deps |
+| 指定端口 | bash dev-setup.sh --port 8080 --server-port 3002 |
+| 后台运行 | bash dev-setup.sh --daemon |
+| CI/CD 静默启动 | bash dev-setup.sh --skip-check --non-interactive --install-deps --daemon |
+| 停止后台进程 | bash dev-setup.sh --uninstall |
 
 #### 交付物
 
-- deploy.sh — 一键部署脚本（chmod +x）
+- deploy.sh — 一键部署脚本（Docker Compose，生产推荐），chmod +x
 - deploy.sh --help — 内置帮助文档
+- dev-setup.sh — 源码启动脚本（仅开发测试），chmod +x
+- dev-setup.sh --help — 内置帮助文档（含"仅开发测试"提示）
+- contrib/nginx/agentorbit-dev.conf — 源码启动方式使用的 nginx 配置模板（开发用）
 
 ### 任务 2.4: 部署验证测试
 
@@ -986,21 +1071,30 @@ volumes:
 
 #### 测试覆盖
 
-| # | 测试项 | 验证内容 |
-|---|--------|---------|
-| 1 | 前置检查 | 不满足条件时脚本正确报错退出 |
-| 2 | 全新部署 | 在干净环境中完整部署成功 |
-| 3 | 镜像构建 | Docker 镜像构建无错误 |
-| 4 | 服务启动 | 两个容器均进入 healthy 状态 |
-| 5 | Web 访问 | 浏览器可访问 Web 界面（HTTP 200） |
-| 6 | API 健康 | /health 端点返回正常 |
-| 7 | 基础设施初始化 | Localhost Docker 配置自动创建，默认镜像配置存在 |
-| 8 | 数据持久化 | 重启容器后数据（instances.json、providers.json）不丢失 |
-| 9 | Docker Socket 连通 | 通过 API 测试 Docker 连接，返回 connected 状态 |
-| 10 | 版本升级 | 使用 --version 参数升级成功 |
-| 11 | 卸载清理 | --uninstall 正确清理所有资源 |
-| 12 | 端口冲突 | 端口被占用时给出明确提示 |
-| 13 | 模型配置迁移 | .env 中 OPENCLAW_MODEL_* 变量自动迁移到 providers.json |
+| # | 测试项 | 适用脚本 | 验证内容 |
+|---|--------|---------|---------|
+| 1 | 前置检查 | deploy.sh | 不满足条件时脚本正确报错退出 |
+| 2 | 前置检查 | dev-setup.sh | 不满足条件时脚本正确报错退出 |
+| 3 | 全新部署（Docker Compose） | deploy.sh | 在干净环境中完整部署成功 |
+| 4 | 全新部署（源码启动） | dev-setup.sh | 在干净环境中完整部署成功 |
+| 5 | 镜像构建 | deploy.sh | Docker 镜像构建无错误 |
+| 6 | 源码构建 | dev-setup.sh | pnpm install + build 无错误 |
+| 7 | 服务启动（Docker） | deploy.sh | 两个容器均进入 healthy 状态 |
+| 8 | 服务启动（源码前台） | dev-setup.sh | server 和 web 进程正常运行 |
+| 9 | 服务启动（源码后台） | dev-setup.sh --daemon | 进程后台运行，日志输出到 logs/ |
+| 10 | Web 访问 | 两种 | 浏览器可访问 Web 界面（HTTP 200） |
+| 11 | API 健康 | 两种 | /health 端点返回正常 |
+| 12 | 基础设施初始化 | 两种 | Localhost Docker 配置自动创建，默认镜像配置存在 |
+| 13 | 数据持久化（Docker） | deploy.sh | 重启容器后数据不丢失 |
+| 14 | 数据持久化（源码） | dev-setup.sh | 重启进程后数据不丢失 |
+| 15 | Docker Socket 连通 | 两种 | 通过 API 测试 Docker 连接，返回 connected 状态 |
+| 16 | 版本升级（Docker） | deploy.sh | 使用 --version 参数升级成功 |
+| 17 | 版本升级（源码） | dev-setup.sh | git pull + rebuild 升级成功 |
+| 18 | 卸载清理（Docker） | deploy.sh | --uninstall 正确清理容器和卷 |
+| 19 | 卸载清理（源码） | dev-setup.sh | --uninstall 正确停止进程和清理文件 |
+| 20 | 端口冲突 | 两种 | 端口被占用时给出明确提示 |
+| 21 | 模型配置迁移 | 两种 | .env 中 OPENCLAW_MODEL_* 变量自动迁移到 providers.json |
+| 22 | 开发测试提示 | dev-setup.sh | 脚本输出醒目的"仅开发测试"警告信息 |
 
 #### 交付物
 
@@ -1010,11 +1104,13 @@ volumes:
 
 - Dockerfile 构建的镜像体积合理（server < 300MB，web < 50MB）
 - docker-compose 支持生产环境的所有配置需求（Docker Socket、数据持久化、健康检查、日志限制）
-- 一键部署脚本在 Ubuntu 22.04 上通过全部验证测试
-- 部署脚本提供清晰的错误提示和帮助信息
+- deploy.sh 在 Ubuntu 22.04 上通过全部验证测试，可作为生产部署的标准方式
+- dev-setup.sh 在 Ubuntu 22.04 上通过全部验证测试，满足开发测试需求
+- dev-setup.sh 启动时显示醒目的"仅开发测试"警告，引导用户使用 deploy.sh 进行生产部署
+- 两个脚本各自独立、职责清晰：deploy.sh 面向生产，dev-setup.sh 面向开发
 - server/.env.example 包含所有环境变量的完整说明，并标注 Phase 1 后的推荐配置方式
 - Docker Socket 正确挂载，可通过 API 创建 Docker 实例
-- 数据持久化验证通过（容器重建后配置和数据保留）
+- 数据持久化验证通过（容器重建/进程重启后配置和数据保留）
 - 非 root 用户安全运行（server 和 web 均不以 root 运行）
 
 ---
@@ -1033,9 +1129,9 @@ volumes:
 
 1. **系统要求** — 硬件、操作系统、软件依赖
 2. **部署方式**
-   - 一键部署脚本（推荐）
+   - 生产部署（推荐）：deploy.sh 一键部署脚本（Docker Compose）
    - Docker Compose 手动部署
-   - 从源码构建部署
+   - 开发测试（仅限）：dev-setup.sh 源码启动脚本
 3. **配置说明** — 环境变量、端口、存储、日志
 4. **基础设施配置** — 添加 Docker 主机（本机模式，系统内置）、添加 K8s 集群
 5. **日常运维** — 服务管理、日志查看、数据备份、版本升级
@@ -1110,7 +1206,9 @@ volumes:
 | 12 | web/src/components/settings/DockerHostCard.tsx | 1.6 | Docker 主机只读卡片（含状态显示、测试连接按钮） |
 | 13 | web/src/components/settings/K8sClusterForm.tsx | 1.6 | K8s 集群配置表单 |
 | 14 | web/src/components/settings/ModelProviderForm.tsx | 1.6 | 模型提供者表单 |
-| 15 | deploy.sh | 2.3 | 一键部署脚本 |
+| 15 | deploy.sh | 2.3 | 一键部署脚本（Docker Compose，生产推荐） |
+| 15a | dev-setup.sh | 2.3 | 源码启动脚本（仅开发测试） |
+| 15b | contrib/nginx/agentorbit-dev.conf | 2.3 | 源码启动方式 nginx 配置模板（开发用） |
 | 16 | server/tests/integration/deploy-test.sh | 2.4 | 部署验证测试脚本 |
 | 17 | docs/handbook/admin-guide.md | 3.1 | 管理员部署手册 |
 | 18 | docs/handbook/user-guide.md | 3.2 | 用户操作手册 |
