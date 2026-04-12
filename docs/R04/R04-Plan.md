@@ -77,11 +77,11 @@ graph TB
 | | 任务 1.4: DockerManager/K8sManager 多实例适配 | ✅ 已完成 | 支持动态选择基础设施连接 |
 | | 任务 1.5: 创建实例时选择基础设施与模型 | ✅ 已完成 | 创建实例对话框增加基础设施选择 + 默认模型注入 |
 | | 任务 1.6: 统一配置管理界面 | ✅ 已完成 | 集成所有配置的 SettingsPage（前端） |
-| **Phase 2** | **可部署性改进** | ⏳ 待开始 | |
-| | 任务 2.1: Dockerfile 优化 | ⏳ 待开始 | 优化后的 Dockerfile |
-| | 任务 2.2: docker-compose 优化 | ⏳ 待开始 | 优化后的 docker-compose.yml |
-| | 任务 2.3: 一键部署脚本 | ⏳ 待开始 | deploy.sh + dev-setup.sh 部署脚本 |
-| | 任务 2.4: 部署验证测试 | ⏳ 待开始 | 端到端部署验证 |
+| **Phase 2** | **可部署性改进** | ✅ 已完成 | |
+| | 任务 2.1: Dockerfile 优化 | ✅ 已完成 | 优化后的 Dockerfile（HEALTHCHECK、config 模板复制、--frozen-lockfile） |
+| | 任务 2.2: docker-compose 优化 | ✅ 已完成 | Docker Socket 挂载、数据持久化、健康检查、日志限制、自定义网络 |
+| | 任务 2.3: 一键部署脚本 | ✅ 已完成 | deploy.sh + dev-setup.sh + contrib/nginx/agentorbit-dev.conf |
+| | 任务 2.4: 部署验证测试 | ✅ 已完成 | deploy-test.sh 端到端部署验证 |
 | **Phase 3** | **用户手册编写** | ⏳ 待开始 | |
 | | 任务 3.1: 管理员部署手册 | ⏳ 待开始 | docs/handbook/admin-guide.md |
 | | 任务 3.2: 用户操作手册 | ⏳ 待开始 | docs/handbook/user-guide.md |

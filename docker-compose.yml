@@ -5,23 +5,63 @@ services:
       dockerfile: web/Dockerfile
       args:
         BASE_PATH: ${BASE_PATH:-/_digidev}
-    image: asdmimages.azurecr.io/agentorbit/asdm-agentorbit-web
+    image: asdmimages.azurecr.io/agentorbit/asdm-agentorbit-web:${IMAGE_TAG:-latest}
     container_name: asdm-agentorbit-web
     ports:
-      - "5183:5183"
+      - "${PORT:-5183}:5183"
     depends_on:
-      - asdm-agentorbit-server
+      asdm-agentorbit-server:
+        condition: service_healthy
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - agentorbit-net
 
   asdm-agentorbit-server:
     build:
       context: .
       dockerfile: server/Dockerfile
-    image: asdmimages.azurecr.io/agentorbit/asdm-agentorbit-server
+    image: asdmimages.azurecr.io/agentorbit/asdm-agentorbit-server:${IMAGE_TAG:-latest}
     container_name: asdm-agentorbit-server
-    # 不对外暴露端口，仅通过 nginx 代理访问
+    # Internal port only, proxied through nginx
     expose:
       - "3001"
     env_file:
       - ./server/.env
+    volumes:
+      # Data persistence: infrastructure configs, instances, models
+      - agentorbit-data:/app/server/data
+      # Upload persistence
+      - agentorbit-uploads:/app/server/uploads
+      # Docker Socket mount (local Docker mode)
+      # Comment out the following line and set ENABLE_DOCKER=false to disable
+      - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      - agentorbit-net
+
+volumes:
+  agentorbit-data:
+    name: agentorbit-data
+  agentorbit-uploads:
+    name: agentorbit-uploads
+
+networks:
+  agentorbit-net:
+    name: agentorbit-net
+    driver: bridge

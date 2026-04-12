@@ -11,7 +11,7 @@ build
 logs
 *.log
 
-# Environment files (will be injected via docker-compose)
+# Environment files (will be injected via docker-compose env_file)
 .env
 .env.*
 !.env.example
@@ -42,8 +42,20 @@ docker-compose*.yml
 # Test
 coverage
 .nyc_output
+__tests__
+__mocks__
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx
+
+# Runtime data files (container startup auto-initializes them)
+server/data/*.json
 
 # Misc
 *.tgz
 .npm
 .eslintcache
+cleanup.sh
+deploy.sh
+dev-setup.sh

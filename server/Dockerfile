@@ -1,52 +1,56 @@
-# Stage 1: Build
+# Stage 1: Build — leverage pnpm store cache
 FROM node:22-alpine AS builder
 
-# Install pnpm
 RUN corepack enable && corepack prepare pnpm@8.15.0 --activate
 
 WORKDIR /app
 
-# Copy workspace config files
+# 1. Copy dependency declaration files first (leverage Docker layer cache)
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY server/package.json ./server/
 
-# Install dependencies
-RUN pnpm install
+# 2. Install dependencies (--frozen-lockfile ensures consistency)
+RUN pnpm install --frozen-lockfile
 
-# Copy server source
+# 3. Copy source code and build
 COPY server/ ./server/
 
-# Build
 WORKDIR /app/server
 RUN pnpm build
 
 # Stage 2: Production
 FROM node:22-alpine
 
-# Install pnpm for production
 RUN corepack enable && corepack prepare pnpm@8.15.0 --activate
 
 WORKDIR /app
 
-# Copy workspace config files
+# Copy dependency declaration files
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY server/package.json ./server/
 
 # Install production dependencies only
-RUN pnpm install --prod
+RUN pnpm install --prod --frozen-lockfile
 
 # Copy built server
 COPY --from=builder /app/server/dist ./server/dist
 
+# Copy K8s templates and config files (required at runtime)
+COPY server/config ./server/config
+
 WORKDIR /app/server
 
-# Create uploads directory and non-root user
+# Create non-root user and data directories
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001 && \
-    mkdir -p uploads && \
+    mkdir -p data uploads && \
     chown -R nodejs:nodejs /app
+
 USER nodejs
 
 EXPOSE 3001
+
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
+  CMD node -e "fetch('http://localhost:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", "dist/index.js"]
