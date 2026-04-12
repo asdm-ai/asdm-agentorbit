@@ -2,7 +2,7 @@
 
 ## 概述
 
-Phase 1 已完成可配置性改进，将 Docker 主机、K8s 集群和模型配置从环境变量迁移到持久化存储 + 管理界面，支持动态添加、编辑、删除和测试连接。6 个子任务全部完成，构建通过。
+Phase 1 已完成可配置性改进，将 Docker 主机、K8s 集群、镜像配置和模型配置从环境变量/硬编码迁移到持久化存储 + 管理界面，支持动态添加、编辑、删除和测试连接。所有子任务已完成，构建通过。
 
 ## 实现内容
 
@@ -20,8 +20,14 @@ Phase 1 已完成可配置性改进，将 Docker 主机、K8s 集群和模型配
 | `UpdateK8sClusterRequest` | 更新 K8s 集群请求（所有字段可选） |
 | `TestConnectionResult` | 连接测试结果（success + message + 可选 details） |
 | `InfrastructureApiError` | API 错误响应（code + message + 可选 details） |
+| `ImageHealthCheck` | Docker 健康检查配置（test 命令、间隔、超时、重试、启动宽限期） |
+| `K8sHttpProbe` | K8s HTTP 探针（httpGet 路径/端口、初始延迟、周期、超时、失败阈值） |
+| `ImageK8sDefaults` | K8s 默认值（livenessProbe + readinessProbe） |
+| `ImageConfig` | 完整镜像配置（17 个字段，含 containerPort、挂载路径、健康检查等） |
+| `CreateImageConfigRequest` | 创建镜像配置请求（name + image 必填，其余可选，healthCheck/k8sDefaults 支持 Partial） |
+| `UpdateImageConfigRequest` | 更新镜像配置请求（所有字段可选） |
 
-**关键设计**：Docker 主机为系统内置（只读），K8s 集群支持完整 CRUD。
+**关键设计**：Docker 主机为系统内置（只读），K8s 集群支持完整 CRUD，镜像配置支持完整 CRUD。
 
 ### 2. 基础设施配置存储层 (`server/src/services/infrastructure-storage.ts`)
 
@@ -31,7 +37,8 @@ Phase 1 已完成可配置性改进，将 Docker 主机、K8s 集群和模型配
 ```
 server/data/infrastructures/
 ├── docker.json          # Docker 主机配置（默认仅 localhost 一条）
-└── kubernetes.json      # K8s 集群列表
+├── kubernetes.json      # K8s 集群列表（初始为空 []）
+└── images.json          # 镜像配置列表（初始包含 openclaw-latest 默认配置）
 ```
 
 **核心功能**：
@@ -41,33 +48,37 @@ server/data/infrastructures/
 - 连接状态更新：`updateK8sClusterStatus()`
 - 自动初始化：系统启动时自动创建默认 `localhost` Docker 配置
 
-**自动初始化逻辑**：
+### 3. 镜像配置存储层 (`server/src/services/image-config-storage.ts`)
 
-```json
-// docker.json — 系统启动时自动创建
-[
-  {
-    "id": "localhost",
-    "name": "Localhost",
-    "type": "docker",
-    "socketPath": "/var/run/docker.sock",
-    "isDefault": true,
-    "status": "disconnected",
-    "lastTestedAt": null,
-    "createdAt": "<system-startup-time>",
-    "updatedAt": "<system-startup-time>"
-  }
-]
-```
+管理 `data/infrastructures/images.json` 的读写，封装了完整的镜像运行时参数管理。
 
-```json
-// kubernetes.json — 初始为空，用户手动添加
-[]
-```
+**硬编码默认配置** `DEFAULT_IMAGE_CONFIG`：
 
-**单例模式**：`getInfrastructureStorage(dataDir?)` — 懒初始化单例
+| 字段 | 值 |
+|------|-----|
+| id | `openclaw-latest` |
+| image | `asdmimages.azurecr.io/openclaw/asdm-openclaw:latest`（可通过 `OPENCLAW_IMAGE` 环境变量覆盖） |
+| containerPort | 18789 |
+| configMountPath | `/home/node/.openclaw` |
+| workspaceMountPath | `/home/node/workspace` |
+| configFilePath | `/home/node/.openclaw/openclaw.json` |
+| defaultCpu | `2` |
+| defaultMemory | `4Gi` |
+| command | `["node", "openclaw.mjs", "gateway", "--allow-unconfigured", "--bind", "lan"]` |
 
-### 3. 基础设施管理 API (`server/src/routes/infrastructures.ts`)
+**核心方法**：
+- `getAllImageConfigs()` / `getImageConfigById(id)` / `getDefaultImageConfig()`
+- `getImageConfigByReference(imageRef)` — 按镜像地址精确匹配
+- **`resolveImageConfig(imageRef?, imageConfigId?)`** — 三级优先解析：
+  1. `imageConfigId` → 按 ID 查找（推荐，避免同镜像地址冲突）
+  2. `imageRef` → 按镜像地址精确匹配（向下兼容）
+  3. 无匹配 → 返回默认配置
+- `createImageConfig(request)` — 创建时自动从默认配置继承未指定的字段（深度合并 healthCheck 和 k8sDefaults）
+- `updateImageConfig(id, request)` / `deleteImageConfig(id)` / `setDefaultImageConfig(id)`
+
+**单例模式** + **内存缓存**（`cache` 字段），ID 生成格式：`img-{timestamp}{random6chars}`
+
+### 4. 基础设施管理 API (`server/src/routes/infrastructures.ts`)
 
 实现了完整的 RESTful API：
 
@@ -89,6 +100,18 @@ server/data/infrastructures/
 | POST | /api/infrastructures/kubernetes/:id/test | 测试 K8s 集群连接 |
 | POST | /api/infrastructures/kubernetes/:id/set-default | 设为默认 K8s 集群 |
 
+**镜像配置**：
+
+| 方法 | 路径 | 功能 |
+|------|------|------|
+| GET | /api/infrastructures/images | 列出所有镜像配置 |
+| GET | /api/infrastructures/images/default | 获取默认镜像配置 |
+| GET | /api/infrastructures/images/:id | 按 ID 获取镜像配置 |
+| POST | /api/infrastructures/images | 创建镜像配置 |
+| PUT | /api/infrastructures/images/:id | 更新镜像配置 |
+| DELETE | /api/infrastructures/images/:id | 删除镜像配置 |
+| POST | /api/infrastructures/images/:id/set-default | 设为默认镜像配置 |
+
 **级联删除策略**：
 
 | 场景 | 处理策略 |
@@ -103,7 +126,7 @@ server/data/infrastructures/
 | Docker（本地） | 通过 `dockerode` 使用 Docker Socket 调用 `ping()` 验证 |
 | K8s | 通过 `@kubernetes/client-node` 加载 kubeconfig，调用 `listNamespace()` 验证 |
 
-### 4. 模型配置类型定义 (`server/src/types/model-config.ts`)
+### 5. 模型配置类型定义 (`server/src/types/model-config.ts`)
 
 定义了模型配置的完整类型系统：
 
@@ -129,7 +152,7 @@ server/data/infrastructures/
 | contextWindow | OPENCLAW_MODEL_CONTEXT_WINDOW |
 | maxTokens | OPENCLAW_MODEL_MAX_TOKENS |
 
-### 5. 模型配置存储层 (`server/src/services/model-config-storage.ts`)
+### 6. 模型配置存储层 (`server/src/services/model-config-storage.ts`)
 
 实现了 JSON 文件存储服务：
 
@@ -162,7 +185,7 @@ private createProviderFromEnv(): ModelProviderConfig | null {
 
 **单例模式**：`getModelConfigStorage(dataDir?)` — 懒初始化单例
 
-### 6. 模型配置管理 API (`server/src/routes/models.ts`)
+### 7. 模型配置管理 API (`server/src/routes/models.ts`)
 
 实现了完整的 RESTful API：
 
@@ -200,7 +223,7 @@ function maskApiKey(apiKey: string): string {
 
 删除模型提供者时，检查所有实例的 `metadata.modelProviderId`，如有引用则返回 409 + `PROVIDER_IN_USE`。
 
-### 7. DockerManager 多实例适配 (`server/src/services/docker-manager.ts`)
+### 8. DockerManager 多实例适配 (`server/src/services/docker-manager.ts`)
 
 新增静态测试连接方法：
 
@@ -216,9 +239,9 @@ static async testConnection(socketPath: string = '/var/run/docker.sock'): Promis
 }
 ```
 
-**说明**：本机 Docker 无需用户配置，系统启动即用。DockerManager 构造函数保持不变，通过已挂载的 Docker Socket 连接。
+**镜像配置集成**：`createContainer()` 方法调用 `resolveImageConfig(config.image)` 获取完整的镜像运行时配置（端口、挂载路径、健康检查等），不再依赖硬编码参数。
 
-### 8. K8sManager 多实例适配 (`server/src/services/k8s-manager.ts`)
+### 9. K8sManager 多实例适配 (`server/src/services/k8s-manager.ts`)
 
 新增两个关键静态方法：
 
@@ -255,9 +278,11 @@ static createFromKubeconfigString(
 }
 ```
 
+**镜像配置集成**：`createPod()` 方法调用 `resolveImageConfig(config.image)` 获取完整的镜像运行时配置（端口、挂载路径、健康检查、K8s 探针等），不再依赖硬编码参数。
+
 **关键改进**：使用 `loadFromString()` 替代 `loadFromFile()`，支持从界面提交的 kubeconfig 内容动态创建 K8sManager 实例。
 
-### 9. InstanceManager 适配 (`server/src/services/instance-manager.ts`)
+### 10. InstanceManager 适配 (`server/src/services/instance-manager.ts`)
 
 **新增私有方法**：
 
@@ -275,35 +300,93 @@ async createInstance(request: CreateInstanceRequest): Promise<Instance> {
   // 2. 获取默认模型配置的环境变量
   const modelEnvVars = await this.getModelEnvVars();
 
-  // 3. 创建实例对象（新增 infrastructureId 字段）
-  const instance: Instance = { ..., infrastructureId, ... };
+  // 3. 解析镜像配置（三级优先：ID > 引用 > 默认）
+  const imageConfig = await imageConfigStorage.resolveImageConfig(
+    request.image, request.imageConfigId
+  );
 
-  // 4. Docker: 注入模型环境变量
+  // 4. 创建实例对象（新增 infrastructureId、imageConfigId 字段）
+  const instance: Instance = {
+    ..., infrastructureId,
+    metadata: {
+      image: imageConfig.image,
+      imageConfigId: imageConfig.id,
+      cpu: request.cpu || imageConfig.defaultCpu,
+      memory: request.memory || imageConfig.defaultMemory
+    }
+  };
+
+  // 5. Docker: 注入模型环境变量
   if (request.type === 'docker') {
     await this.dockerManager.createContainer({ ..., envVars: modelEnvVars });
   }
 
-  // 5. K8s: 使用指定集群的 K8sManager + 模型环境变量
+  // 6. K8s: 使用指定集群的 K8sManager + 模型环境变量
   if (request.type === 'kubernetes') {
     const k8sMgr = await this.getK8sManagerForCluster(infrastructureId);
-    await this.createK8sInstance(id, token, request, k8sMgr, modelEnvVars);
+    await this.createK8sInstance(id, token, instance.metadata, k8sMgr, modelEnvVars);
   }
 }
 ```
 
-**全局改造**：所有 K8s 操作（stopInstance、deleteInstance、getInstanceLogs、syncInstanceStatus、getInstanceStats、startInstance）都改为通过 `getK8sManagerForCluster()` 获取正确的 K8sManager，支持多集群场景。
+**createK8sInstance 签名变更**：从接收 `CreateInstanceRequest` 改为接收已解析的 `InstanceMetadata`，确保使用已解析的 `metadata.image` 而非可能为空的 `request.image`，并通过 `...metadata` 展开保留所有恢复所需字段（image、imageConfigId、cpu、memory）。
 
-### 10. 实例类型扩展 (`server/src/types/instance.ts`)
+**全局改造**：所有 K8s 操作（stopInstance、deleteInstance、getInstanceLogs、syncInstanceStatus、getInstanceStats、startInstance）都改为通过 `getK8sManagerForCluster()` 获取正确的 K8sManager，支持多集群场景。startInstance 中 K8s 重启使用 `instance.metadata.image` 重新创建 Pod。
+
+### 11. 实例类型扩展 (`server/src/types/instance.ts`)
 
 新增字段：
 
 | 接口 | 新增字段 | 说明 |
 |------|---------|------|
 | `Instance` | `infrastructureId?: string` | 实例运行的基础设施 ID（Docker: `'localhost'`，K8s: 集群 ID） |
+| `InstanceMetadata` | `imageConfigId?: string` | 镜像配置 ID，用于实例恢复时查找完整运行时配置 |
+| `CreateInstanceRequest` | `imageConfigId?: string` | 镜像配置 ID（推荐，作为唯一标识避免同镜像地址冲突） |
 | `CreateInstanceRequest` | `infrastructureId?: string` | 创建时指定基础设施 |
 | `CreateInstanceRequest` | `modelProviderId?: string` | 创建时指定模型提供者 |
+| `ApiResponse` | `code?: string` | 结构化错误码（如 `NO_K8S_CLUSTER`、`K8S_CLUSTER_NOT_FOUND`） |
 
-### 11. 服务器启动初始化 (`server/src/index.ts`)
+**imageConfigId 设计说明**：使用 `imageConfigId`（ImageConfig 的 id 字段）而非 `image`（镜像地址字符串）作为唯一标识，因为 `images.json` 中可能存在多个配置使用相同的镜像地址（如不同版本的运行时参数配置）。`resolveImageConfig()` 的解析优先级为：ID > 镜像地址 > 默认配置。
+
+### 12. 实例创建 K8s 集群验证 (`server/src/routes/instances.ts`)
+
+创建实例 API 新增 K8s 集群验证逻辑：
+
+```typescript
+// 对于 kubernetes 类型，验证至少有一个已配置的集群
+if (type === 'kubernetes') {
+  const infraStorage = getInfrastructureStorage();
+  const clusters = await infraStorage.getAllK8sClusters();
+  if (clusters.length === 0) {
+    return res.status(400).json({
+      success: false,
+      error: 'No Kubernetes cluster configured...',
+      code: 'NO_K8S_CLUSTER'
+    });
+  }
+  // 验证 infrastructureId 是否存在
+  if (infrastructureId && infrastructureId !== 'default') {
+    const cluster = await infraStorage.getK8sClusterById(infrastructureId);
+    if (!cluster) {
+      return res.status(400).json({
+        success: false,
+        error: `Kubernetes cluster with ID "${infrastructureId}" not found`,
+        code: 'K8S_CLUSTER_NOT_FOUND'
+      });
+    }
+  }
+}
+```
+
+### 13. 实例存储防御性改进 (`server/src/services/instance-storage.ts`)
+
+`initialize()` 方法新增格式验证逻辑：
+
+- 文件存在时读取并解析 JSON，检查 `data.instances` 是否为数组
+- 如果格式不正确（如 `{}` 或损坏的 JSON），自动重置为 `{ instances: [] }`
+- 防止启动时因数据格式错误而崩溃
+
+### 14. 服务器启动初始化 (`server/src/index.ts`)
 
 在 `startServer()` 中新增初始化逻辑：
 
@@ -311,6 +394,9 @@ async createInstance(request: CreateInstanceRequest): Promise<Instance> {
 // 初始化基础设施配置存储
 const infraDataDir = path.join(path.dirname(dataDir), 'infrastructures');
 await getInfrastructureStorage(infraDataDir).initialize();
+
+// 初始化镜像配置存储
+await getImageConfigStorage(infraDataDir).initialize();
 
 // 初始化模型配置存储（自动从 .env 迁移）
 const modelDataDir = path.join(path.dirname(dataDir), 'models');
@@ -324,12 +410,14 @@ app.use('/api/infrastructures', infrastructuresRouter);
 app.use('/api/models', modelsRouter);
 ```
 
-### 12. 前端类型定义
+### 15. 前端类型定义
 
 **`web/src/types/infrastructure.ts`** — 与服务端类型镜像：
 
 - `InfrastructureStatus`、`DockerHostConfig`、`K8sClusterConfig`、`InfrastructureConfig`
 - `CreateK8sClusterRequest`、`UpdateK8sClusterRequest`、`TestConnectionResult`
+- `ImageHealthCheck`、`K8sHttpProbe`、`ImageK8sDefaults`、`ImageConfig`
+- `CreateImageConfigRequest`、`UpdateImageConfigRequest`
 
 **`web/src/types/model-config.ts`** — 与服务端类型镜像：
 
@@ -337,9 +425,14 @@ app.use('/api/models', modelsRouter);
 - `AgentGlobalConfig`（searchApiKey 标注为"masked in responses"）
 - `CreateModelProviderRequest`、`UpdateModelProviderRequest`
 
-### 13. 前端 API Client (`web/src/services/apiClient.ts`)
+**`web/src/types/instance.ts`** — 实例类型扩展：
 
-新增 16 个 API 方法：
+- `InstanceMetadata` 新增 `imageConfigId?: string`、`pvcConfigName?: string`、`pvcWorkspaceName?: string`
+- `CreateInstanceRequest` 新增 `imageConfigId?: string`（推荐标识）、`image?: string`（向下兼容）
+
+### 16. 前端 API Client (`web/src/services/apiClient.ts`)
+
+新增 22 个 API 方法：
 
 **基础设施 API（8 个）**：
 
@@ -354,6 +447,17 @@ app.use('/api/models', modelsRouter);
 | `testK8sConnection(id)` | POST /api/infrastructures/kubernetes/:id/test |
 | `setDefaultK8sCluster(id)` | POST /api/infrastructures/kubernetes/:id/set-default |
 
+**镜像配置 API（6 个）**：
+
+| 方法 | 端点 |
+|------|------|
+| `getImageConfigs()` | GET /api/infrastructures/images |
+| `getDefaultImageConfig()` | GET /api/infrastructures/images/default |
+| `createImageConfig(request)` | POST /api/infrastructures/images |
+| `updateImageConfig(id, request)` | PUT /api/infrastructures/images/:id |
+| `deleteImageConfig(id)` | DELETE /api/infrastructures/images/:id |
+| `setDefaultImageConfig(id)` | POST /api/infrastructures/images/:id/set-default |
+
 **模型配置 API（8 个）**：
 
 | 方法 | 端点 |
@@ -366,7 +470,28 @@ app.use('/api/models', modelsRouter);
 | `getAgentConfig()` | GET /api/models/agent-config |
 | `updateAgentConfig(config)` | PUT /api/models/agent-config |
 
-### 14. 统一配置管理界面
+### 17. 创建实例弹窗 (`web/src/components/instance/CreateInstanceDialog.tsx`)
+
+完整的实例创建界面，包含以下交互：
+
+**镜像选择器**：
+- 弹窗打开时并行获取 K8s 集群和镜像配置列表
+- 自动选中默认镜像配置，选择框显示名称+镜像地址，默认项标注"(默认)"
+- 切换镜像时自动更新 CPU/内存为该镜像的 `defaultCpu`/`defaultMemory`
+- 选中镜像后显示 CPU/内存/端口概要信息
+- 提交时传递 `imageConfigId`（而非 `image` 字符串），确保后端通过 ID 精确查找配置
+
+**K8s 集群选择器**：
+- 选择 Kubernetes 部署类型时显示，下拉框展示集群名称+命名空间
+- 自动选中默认集群，默认项标注"(默认)"
+- 无 K8s 集群时自动切回 Docker 类型，禁用 Kubernetes 单选按钮并显示"未配置"标签
+- 提示信息："Docker 可用 · Kubernetes 需先在「设置 → 基础设施」中添加集群配置"
+
+**随机名称生成器**：形容词+名词+三位数字组合（如 `swift-eagle-532`）
+
+**高级设置**：折叠面板，可手动覆盖 CPU/内存
+
+### 18. 统一配置管理界面
 
 **SettingsPage (`web/src/pages/SettingsPage.tsx`)** — 3 标签页布局：
 
@@ -408,7 +533,7 @@ app.use('/api/models', modelsRouter);
 **SystemConfigTab (`web/src/components/settings/SystemConfigTab.tsx`)**：
 - 预留占位组件
 
-### 15. 导航集成
+### 19. 导航集成
 
 **Header (`web/src/components/layout/Header.tsx`)**：新增 "Settings" 导航标签（齿轮图标）
 
@@ -420,38 +545,44 @@ app.use('/api/models', modelsRouter);
 
 | # | 文件路径 | 任务 | 说明 |
 |---|----------|------|------|
-| 1 | server/src/types/infrastructure.ts | 1.1 | 基础设施配置类型定义 |
+| 1 | server/src/types/infrastructure.ts | 1.1 | 基础设施配置 + 镜像配置类型定义 |
 | 2 | server/src/services/infrastructure-storage.ts | 1.1 | 基础设施配置存储层 |
-| 3 | server/src/routes/infrastructures.ts | 1.2 | 基础设施管理 API 路由 |
-| 4 | server/src/types/model-config.ts | 1.3 | 模型配置类型定义 |
-| 5 | server/src/services/model-config-storage.ts | 1.3 | 模型配置存储层 |
-| 6 | server/src/routes/models.ts | 1.3 | 模型配置管理 API 路由 |
-| 7 | web/src/types/infrastructure.ts | 1.6 | 前端基础设施类型定义 |
-| 8 | web/src/types/model-config.ts | 1.6 | 前端模型配置类型定义 |
-| 9 | web/src/components/settings/DockerHostCard.tsx | 1.6 | Docker 主机只读卡片 |
-| 10 | web/src/components/settings/K8sClusterForm.tsx | 1.6 | K8s 集群配置表单 |
-| 11 | web/src/components/settings/ModelProviderForm.tsx | 1.6 | 模型提供者表单 |
-| 12 | web/src/components/settings/InfrastructureTab.tsx | 1.6 | 基础设施配置标签页 |
-| 13 | web/src/components/settings/ModelConfigTab.tsx | 1.6 | 模型配置标签页 |
-| 14 | web/src/components/settings/SystemConfigTab.tsx | 1.6 | 系统配置标签页（预留） |
+| 3 | server/src/services/image-config-storage.ts | 1.1 | 镜像配置存储层（三级优先解析） |
+| 4 | server/src/routes/infrastructures.ts | 1.2 | 基础设施 + 镜像配置管理 API 路由 |
+| 5 | server/src/types/model-config.ts | 1.3 | 模型配置类型定义 |
+| 6 | server/src/services/model-config-storage.ts | 1.3 | 模型配置存储层 |
+| 7 | server/src/routes/models.ts | 1.3 | 模型配置管理 API 路由 |
+| 8 | web/src/types/infrastructure.ts | 1.6 | 前端基础设施 + 镜像配置类型定义 |
+| 9 | web/src/types/model-config.ts | 1.6 | 前端模型配置类型定义 |
+| 10 | web/src/components/settings/DockerHostCard.tsx | 1.6 | Docker 主机只读卡片 |
+| 11 | web/src/components/settings/K8sClusterForm.tsx | 1.6 | K8s 集群配置表单 |
+| 12 | web/src/components/settings/ModelProviderForm.tsx | 1.6 | 模型提供者表单 |
+| 13 | web/src/components/settings/InfrastructureTab.tsx | 1.6 | 基础设施配置标签页 |
+| 14 | web/src/components/settings/ModelConfigTab.tsx | 1.6 | 模型配置标签页 |
+| 15 | web/src/components/settings/SystemConfigTab.tsx | 1.6 | 系统配置标签页（预留） |
 
 ### 修改文件
 
 | # | 文件路径 | 任务 | 修改内容 |
 |---|----------|------|----------|
-| 1 | server/src/types/instance.ts | 1.5 | Instance 和 CreateInstanceRequest 新增 infrastructureId、modelProviderId 字段 |
+| 1 | server/src/types/instance.ts | 1.5 | Instance 新增 infrastructureId；InstanceMetadata 新增 imageConfigId；CreateInstanceRequest 新增 imageConfigId、infrastructureId、modelProviderId；ApiResponse 新增 code |
 | 2 | server/src/types/index.ts | 1.1/1.3 | 导出 infrastructure 和 model-config 类型 |
-| 3 | server/src/services/index.ts | 1.1/1.3 | 导出 infrastructure-storage 和 model-config-storage |
-| 4 | server/src/services/docker-manager.ts | 1.4 | 新增 static testConnection() 方法 |
-| 5 | server/src/services/k8s-manager.ts | 1.4 | 新增 static testConnection() 和 static createFromKubeconfigString() |
-| 6 | server/src/services/instance-manager.ts | 1.4/1.5 | 新增 getK8sManagerForCluster()、getModelEnvVars()；createInstance 注入模型环境变量；所有 K8s 操作改用动态 K8sManager |
-| 7 | server/src/index.ts | 1.2/1.3 | 注册基础设施和模型配置路由；初始化存储 |
-| 8 | web/src/types/instance.ts | 1.5 | Instance 和 CreateInstanceRequest 新增 infrastructureId 字段 |
-| 9 | web/src/types/index.ts | 1.6 | 导出 infrastructure 和 model-config 类型 |
-| 10 | web/src/services/apiClient.ts | 1.6 | 新增 16 个 API 方法 |
-| 11 | web/src/pages/SettingsPage.tsx | 1.6 | 重写为 3 标签页布局 |
-| 12 | web/src/components/layout/Header.tsx | 1.6 | 新增 Settings 导航标签 |
-| 13 | web/src/App.tsx | 1.6 | 新增 /settings 路由 |
+| 3 | server/src/services/index.ts | 1.1/1.3 | 导出 infrastructure-storage、image-config-storage 和 model-config-storage |
+| 4 | server/src/services/docker-manager.ts | 1.4 | 新增 static testConnection()；createContainer 集成 resolveImageConfig |
+| 5 | server/src/services/k8s-manager.ts | 1.4 | 新增 static testConnection() 和 static createFromKubeconfigString()；createPod 集成 resolveImageConfig |
+| 6 | server/src/services/instance-manager.ts | 1.4/1.5 | 新增 getK8sManagerForCluster()、getModelEnvVars()；createInstance 通过 imageConfigId 解析镜像配置、存储 imageConfigId 到 metadata；createK8sInstance 改为接收 InstanceMetadata 确保 image/imageConfigId 不被 undefined 覆盖；所有 K8s 操作改用动态 K8sManager |
+| 7 | server/src/services/instance-storage.ts | 1.5 | initialize() 新增格式验证（检查 instances 数组，格式错误时自动重置） |
+| 8 | server/src/routes/instances.ts | 1.5 | POST / 新增 K8s 集群验证（NO_K8S_CLUSTER / K8S_CLUSTER_NOT_FOUND）；解构并传递 imageConfigId |
+| 9 | server/src/index.ts | 1.2/1.3 | 注册基础设施和模型配置路由；初始化存储（含 imageConfigStorage） |
+| 10 | web/src/types/instance.ts | 1.5 | InstanceMetadata 新增 imageConfigId、pvcConfigName、pvcWorkspaceName；CreateInstanceRequest 新增 imageConfigId |
+| 11 | web/src/types/index.ts | 1.6 | 导出 infrastructure 和 model-config 类型 |
+| 12 | web/src/services/apiClient.ts | 1.6 | 新增 22 个 API 方法（含 6 个镜像配置 API） |
+| 13 | web/src/pages/SettingsPage.tsx | 1.6 | 重写为 3 标签页布局 |
+| 14 | web/src/components/instance/CreateInstanceDialog.tsx | 1.6 | 新增镜像选择器、K8s 集群选择器、验证逻辑；提交 imageConfigId 而非 image |
+| 15 | web/src/pages/InstanceManagerPage.tsx | 1.6 | handleCreate 签名新增 imageConfigId |
+| 16 | web/src/components/chat/InstanceSwitcher.tsx | 1.6 | handleCreateInstance 签名新增 imageConfigId |
+| 17 | web/src/components/layout/Header.tsx | 1.6 | 新增 Settings 导航标签 |
+| 18 | web/src/App.tsx | 1.6 | 新增 /settings 路由 |
 
 ## 构建问题修复
 
@@ -461,26 +592,35 @@ app.use('/api/models', modelsRouter);
 | 未使用的常量 `DEFAULT_AGENT_CONFIG` | 移除未使用的常量 |
 | `ModelEnvVars` 类型无法直接赋值给 `Record<string, string>` | 使用 `as unknown as Record<string, string>` 类型转换 |
 | 未使用的参数 `namespace` | 前缀改为 `_namespace` |
+| `instances.json` 格式损坏导致启动崩溃 | `initialize()` 新增格式验证，格式错误时自动重置为 `{ instances: [] }` |
+| K8s 实例创建时 `metadata.image` 被覆盖为 undefined | `createK8sInstance` 改为接收已解析的 `InstanceMetadata`，使用 `...metadata` 展开保留所有字段 |
 
 ## 验收标准检查
 
 - ✅ 系统启动时自动创建 Localhost Docker 主机配置
 - ✅ 本机 Docker 配置不可删除或修改，只能查看状态和测试连接
 - ✅ 可通过 API 和界面管理 K8s 集群配置（增删改查）
+- ✅ 可通过 API 管理镜像配置（增删改查，7 个 REST 端点）
 - ✅ 测试连接功能正确反映 Docker/K8s 的连接状态
 - ✅ 创建实例时 Docker 模式自动使用 localhost，K8s 模式可选择集群
+- ✅ 创建实例时通过镜像选择器选择镜像配置，自动填充 CPU/内存默认值
+- ✅ 创建实例时使用 `imageConfigId`（而非 `image` 字符串）确保唯一标识
+- ✅ 无 K8s 集群时禁用 Kubernetes 选项，提示 Docker 可用
 - ✅ 自动使用默认模型提供者注入容器环境变量
 - ✅ 支持同时管理多个 K8s 集群和多个模型提供者
 - ✅ 兼容现有环境变量方式（无配置时自动从 .env 迁移）
 - ✅ Agent 全局配置（并发数、搜索配置）可通过界面修改
 - ✅ API Key 脱敏显示，编辑时保留原值
 - ✅ 级联删除保护（运行中实例时拒绝删除基础设施/模型）
+- ✅ 实例 `metadata.image` 和 `metadata.imageConfigId` 从创建到删除一直保留，支持实例恢复
+- ✅ `instances.json` 格式损坏时自动修复而非崩溃
 
 ## 后续工作
 
 Phase 1 完成后，可以继续：
 - Phase 2: 可部署性改进（Dockerfile 优化、docker-compose 优化、一键部署脚本）
 - Phase 3: 用户手册编写
+- 镜像配置管理 UI（API 已就绪，InfrastructureTab 待添加 Image Config 管理区域）
 
 ## 注意事项
 
@@ -490,3 +630,5 @@ Phase 1 完成后，可以继续：
 4. **API Key 安全**：API 响应中 API Key 脱敏显示（前4后4 + `***`），编辑时发送 `***` 则保留原值
 5. **实例-基础设施关联**：`Instance.infrastructureId` 记录实例运行的基础设施，Docker 固定为 `'localhost'`
 6. **模型环境变量注入**：创建实例时从默认模型提供者自动生成 `OPENCLAW_MODEL_*` 环境变量注入容器
+7. **镜像配置唯一标识**：使用 `imageConfigId`（ImageConfig.id）而非 `image`（镜像地址字符串）作为唯一标识，避免多个配置使用相同镜像地址时无法区分
+8. **实例恢复信息保留**：`InstanceMetadata.image` 和 `InstanceMetadata.imageConfigId` 在实例全生命周期中保留（包括停止、软删除后），K8s 路径通过 `...metadata` 展开而非逐字段赋值来避免 `undefined` 覆盖
