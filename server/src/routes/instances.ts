@@ -7,7 +7,7 @@ import { getInstanceManager } from '../services/instance-manager.js';
 import { getInfrastructureStorage } from '../services/infrastructure-storage.js';
 import { CreateInstanceRequest, ApiResponse, Instance } from '../types/instance.js';
 
-const router = express.Router();
+const router: express.Router = express.Router();
 
 /**
  * GET /api/instances

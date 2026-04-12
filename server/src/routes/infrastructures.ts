@@ -17,7 +17,7 @@ import {
   UpdateImageConfigRequest,
 } from '../types/infrastructure.js';
 
-const router = Router();
+const router: Router = Router();
 
 // ==================== Docker Host Routes (Read-only) ====================
 

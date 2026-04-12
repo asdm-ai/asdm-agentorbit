@@ -11,7 +11,7 @@ import {
   UpdateModelProviderRequest,
 } from '../types/model-config.js';
 
-const router = Router();
+const router: Router = Router();
 
 // ==================== Model Provider Routes ====================
 
