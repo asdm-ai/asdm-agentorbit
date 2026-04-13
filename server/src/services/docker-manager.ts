@@ -108,7 +108,7 @@ export class DockerManager {
    * Get registry auth config from environment variables
    * Used for pulling images from private registries (e.g., Azure Container Registry)
    */
-  private getRegistryAuth(imageName: string): { authconfig: Docker.AuthConfig } | undefined {
+  private getRegistryAuth(imageName: string): Docker.AuthConfig | undefined {
     const registryHost = this.extractRegistryHost(imageName);
     if (!registryHost) return undefined;
 
@@ -121,12 +121,12 @@ export class DockerManager {
 
     if (!username || !password) return undefined;
 
+    console.log(`[docker-manager] Using registry auth for ${registryHost} (user: ${username})`);
+
     return {
-      authconfig: {
-        username,
-        password,
-        serveraddress: registryHost,
-      }
+      username,
+      password,
+      serveraddress: registryHost,
     };
   }
 
@@ -152,8 +152,8 @@ export class DockerManager {
     const auth = this.getRegistryAuth(imageName);
 
     return new Promise((resolve, reject) => {
-      // dockerode.pull signature: pull(repoTag, options, callback, auth?)
-      // When no auth is needed, omit the 4th argument
+      // dockerode.pull signature: pull(repoTag, opts, callback, auth)
+      // auth is passed as the 4th argument with format { username, password, serveraddress }
       const callback = (err: Error | null, stream: NodeJS.ReadableStream | undefined) => {
         if (err) {
           reject(err);
@@ -179,8 +179,10 @@ export class DockerManager {
       };
 
       if (auth) {
+        // With auth: pull(repoTag, opts, callback, auth)
         this.docker.pull(imageName, {}, callback, auth);
       } else {
+        // Without auth: pull(repoTag, callback)
         this.docker.pull(imageName, callback);
       }
     });
