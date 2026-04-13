@@ -152,10 +152,15 @@ export class DockerManager {
     const auth = this.getRegistryAuth(imageName);
 
     return new Promise((resolve, reject) => {
-      // dockerode.pull() accepts auth config as the second argument
-      this.docker.pull(imageName, auth, (err: Error | null, stream: NodeJS.ReadableStream) => {
+      // dockerode.pull signature: pull(repoTag, options, callback, auth?)
+      // When no auth is needed, omit the 4th argument
+      const callback = (err: Error | null, stream: NodeJS.ReadableStream | undefined) => {
         if (err) {
           reject(err);
+          return;
+        }
+        if (!stream) {
+          reject(new Error('No stream returned from docker pull'));
           return;
         }
 
@@ -171,7 +176,13 @@ export class DockerManager {
           },
           onProgress
         );
-      });
+      };
+
+      if (auth) {
+        this.docker.pull(imageName, {}, callback, auth);
+      } else {
+        this.docker.pull(imageName, callback);
+      }
     });
   }
 
