@@ -82,6 +82,39 @@ fi
 
 echo "✓ DOCKER_REGISTRY_USERNAME and DOCKER_REGISTRY_PASSWORD set in ${ENV_FILE}"
 
+# Configure HOST_DATA_DIR for Docker-in-Docker bind mount path mapping
+echo ""
+echo "4. Configuring HOST_DATA_DIR for volume path mapping..."
+
+# Detect the Docker volume mount point on the host
+# The server container mounts a named volume at /app/server/data
+# We need the host-side path so bind mounts in new containers resolve correctly
+HOST_DATA_PATH=""
+if docker volume inspect agentorbit-data &>/dev/null; then
+    HOST_DATA_PATH=$(docker volume inspect agentorbit-data --format '{{.Mountpoint}}')
+    echo "Detected agentorbit-data volume at: ${HOST_DATA_PATH}"
+fi
+
+if [[ -z "${HOST_DATA_PATH}" ]]; then
+    # Fallback: try to detect from running container
+    if docker ps --filter name=asdm-agentorbit-server --format '{{.Names}}' | grep -q asdm-agentorbit-server; then
+        HOST_DATA_PATH=$(docker inspect asdm-agentorbit-server --format '{{range .Mounts}}{{if eq .Destination "/app/server/data"}}{{.Source}}{{end}}{{end}}')
+        echo "Detected data mount from running container: ${HOST_DATA_PATH}"
+    fi
+fi
+
+if [[ -n "${HOST_DATA_PATH}" ]]; then
+    if grep -q "^HOST_DATA_DIR=" "${ENV_FILE}" 2>/dev/null; then
+        sed -i "s|^HOST_DATA_DIR=.*|HOST_DATA_DIR=${HOST_DATA_PATH}|" "${ENV_FILE}"
+    else
+        echo "HOST_DATA_DIR=${HOST_DATA_PATH}" >> "${ENV_FILE}"
+    fi
+    echo "✓ HOST_DATA_DIR set to ${HOST_DATA_PATH} in ${ENV_FILE}"
+else
+    echo "⚠ Could not auto-detect HOST_DATA_DIR. Set it manually if running inside Docker."
+    echo "  Example: HOST_DATA_DIR=/var/lib/docker/volumes/agentorbit-data/_data"
+fi
+
 echo ""
 echo "=== Configuration Complete ==="
 echo ""

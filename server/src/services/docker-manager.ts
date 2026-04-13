@@ -331,9 +331,21 @@ export class DockerManager {
       ];
 
       // Prepare volume mounts
+      // When running inside a Docker container, the data directory path inside the container
+      // (e.g., /app/server/data) differs from the host path (e.g., /var/lib/docker/volumes/agentorbit-data/_data).
+      // The bind mount source must be the host path because the new OpenClaw container runs independently.
+      // HOST_DATA_DIR env var maps the container-internal data path to the host path.
+      const hostDataDir = process.env.HOST_DATA_DIR;
+      const hostConfigDir = hostDataDir
+        ? configDir.replace(this.dataRoot, hostDataDir)
+        : configDir;
+      const hostWorkspaceDir = hostDataDir
+        ? workspaceDir.replace(this.dataRoot, hostDataDir)
+        : workspaceDir;
+
       const binds = [
-        `${configDir}:${imageConfig.configMountPath}`,
-        `${workspaceDir}:${imageConfig.workspaceMountPath}`
+        `${hostConfigDir}:${imageConfig.configMountPath}`,
+        `${hostWorkspaceDir}:${imageConfig.workspaceMountPath}`
       ];
 
       // Build health check config
