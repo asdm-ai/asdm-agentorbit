@@ -314,6 +314,10 @@ configure_env() {
   sed -i "s/^LOG_LEVEL=.*/LOG_LEVEL=info/" "${env_path}"
   sed -i "s/^LOG_COLORIZE=.*/LOG_COLORIZE=false/" "${env_path}"
 
+  # Fix OPENCLAW_DATA_DIR to use container-relative path
+  # (Docker volume mounts /app/server/data, so use relative path)
+  sed -i "s|^OPENCLAW_DATA_DIR=.*|OPENCLAW_DATA_DIR=data/instances|" "${env_path}"
+
   # Set ENABLE_DOCKER based on --no-docker flag
   if [[ "${NO_DOCKER}" == true ]]; then
     sed -i "s/^ENABLE_DOCKER=.*/ENABLE_DOCKER=false/" "${env_path}" 2>/dev/null || echo "ENABLE_DOCKER=false" >> "${env_path}"
@@ -362,7 +366,13 @@ EOF
 build_images() {
   info "Building Docker images..."
   cd "${INSTALL_DIR}"
-  BASE_PATH="${BASE_PATH}" docker compose build
+
+  # Auto-detect Docker GID for socket access
+  local docker_gid
+  docker_gid=$(getent group docker 2>/dev/null | cut -d: -f3 || echo "988")
+  info "Detected Docker GID: ${docker_gid}"
+
+  BASE_PATH="${BASE_PATH}" DOCKER_GID="${docker_gid}" docker compose build
   success "Docker images built successfully"
 }
 

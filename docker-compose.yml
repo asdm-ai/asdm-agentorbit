@@ -25,6 +25,8 @@ services:
     build:
       context: .
       dockerfile: server/Dockerfile
+      args:
+        DOCKER_GID: ${DOCKER_GID:-988}
     image: asdmimages.azurecr.io/agentorbit/asdm-agentorbit-server:${IMAGE_TAG:-latest}
     container_name: asdm-agentorbit-server
     # Internal port only, proxied through nginx
