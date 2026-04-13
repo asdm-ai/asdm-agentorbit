@@ -23,7 +23,7 @@ set -euo pipefail
 # ==================== Configuration ====================
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_URL="https://github.com/asdm-ai/agentorbit.git"
-INSTALL_DIR="${SCRIPT_DIR}/agentorbit"
+INSTALL_DIR="${SCRIPT_DIR}"
 COMPOSE_FILE="docker-compose.yml"
 ENV_FILE="server/.env"
 
@@ -280,18 +280,15 @@ run_prerequisite_checks() {
 
 get_code() {
   if [[ -d "${INSTALL_DIR}/.git" ]]; then
-    info "Updating existing repository at ${INSTALL_DIR}..."
+    info "Using existing repository at ${INSTALL_DIR}..."
     cd "${INSTALL_DIR}"
-    git fetch --all
-    git checkout "${VERSION}"
-    git pull origin "${VERSION}" || true
+    # 可选：更新代码到指定版本
+    # git fetch --all
+    # git checkout "${VERSION}"
+    # git pull origin "${VERSION}" || true
   else
-    info "Cloning repository (branch/tag: ${VERSION})..."
-    git clone --branch "${VERSION}" --depth 1 "${REPO_URL}" "${INSTALL_DIR}" || {
-      error "Failed to clone repository. Check if the version '${VERSION}' exists."
-      exit 1
-    }
-    cd "${INSTALL_DIR}"
+    error "Code directory not found at ${INSTALL_DIR}"
+    exit 1
   fi
   success "Code ready at ${INSTALL_DIR}"
 }
