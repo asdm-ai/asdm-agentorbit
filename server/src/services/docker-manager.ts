@@ -105,11 +105,55 @@ export class DockerManager {
   }
 
   /**
+   * Get registry auth config from environment variables
+   * Used for pulling images from private registries (e.g., Azure Container Registry)
+   */
+  private getRegistryAuth(imageName: string): { authconfig: Docker.AuthConfig } | undefined {
+    const registryHost = this.extractRegistryHost(imageName);
+    if (!registryHost) return undefined;
+
+    // Check for registry-specific auth env vars first, then fall back to generic ones
+    const registryKey = registryHost.replace(/[^a-zA-Z0-9]/g, '_').toUpperCase();
+    const username = process.env[`DOCKER_REGISTRY_${registryKey}_USERNAME`]
+      || process.env.DOCKER_REGISTRY_USERNAME;
+    const password = process.env[`DOCKER_REGISTRY_${registryKey}_PASSWORD`]
+      || process.env.DOCKER_REGISTRY_PASSWORD;
+
+    if (!username || !password) return undefined;
+
+    return {
+      authconfig: {
+        username,
+        password,
+        serveraddress: registryHost,
+      }
+    };
+  }
+
+  /**
+   * Extract registry host from image name
+   * e.g., "asdmimages.azurecr.io/openclaw/asdm-openclaw:latest" -> "asdmimages.azurecr.io"
+   * e.g., "openclaw/asdm-openclaw:latest" -> undefined (Docker Hub, no auth needed by default)
+   */
+  private extractRegistryHost(imageName: string): string | undefined {
+    // Image names with a '/' before the first '.' are from a private registry
+    // e.g., asdmimages.azurecr.io/... or ghcr.io/...
+    const parts = imageName.split('/');
+    if (parts.length > 1 && parts[0].includes('.')) {
+      return parts[0];
+    }
+    return undefined;
+  }
+
+  /**
    * 拉取镜像
    */
   async pullImage(imageName: string, onProgress?: (event: any) => void): Promise<void> {
+    const auth = this.getRegistryAuth(imageName);
+
     return new Promise((resolve, reject) => {
-      this.docker.pull(imageName, (err: Error | null, stream: NodeJS.ReadableStream) => {
+      // dockerode.pull() accepts auth config as the second argument
+      this.docker.pull(imageName, auth, (err: Error | null, stream: NodeJS.ReadableStream) => {
         if (err) {
           reject(err);
           return;

@@ -1,63 +1,93 @@
 #!/usr/bin/env bash
 #
-# Azure Container Registry 配置脚本
-# 仅配置目标环境的 Docker 登录，不修改现有部署脚本
+# Azure Container Registry Configuration Script
+# Configures both host Docker login and container environment variables
 #
 
 set -euo pipefail
 
-# ACR 配置
+# ACR Configuration
 ACR_REGISTRY="asdmimages.azurecr.io"
 ACR_USERNAME="asdmimages"
 ACR_PASSWORD="1FHoPfIjVU50Z6i2gNJuokxVCAGGV5gMj9lV7j1jNZgdbsqcDudTJQQJ99CCACqBBLyEqg7NAAACAZCRGbb2"
 
-echo "=== Azure Container Registry 配置 ==="
-echo "注册表: ${ACR_REGISTRY}"
-echo "用户名: ${ACR_USERNAME}"
+echo "=== Azure Container Registry Configuration ==="
+echo "Registry: ${ACR_REGISTRY}"
+echo "Username: ${ACR_USERNAME}"
 echo ""
 
-# 检查 Docker 是否已安装
+# Check Docker
 if ! command -v docker &>/dev/null; then
-    echo "错误: Docker 未安装"
+    echo "Error: Docker is not installed"
     exit 1
 fi
 
-echo "1. 配置 Docker 登录到 Azure Container Registry..."
-
-# 登录到 ACR
+# Step 1: Docker login on host
+echo "1. Configuring Docker login to Azure Container Registry..."
 echo "${ACR_PASSWORD}" | docker login "${ACR_REGISTRY}" --username "${ACR_USERNAME}" --password-stdin
 
 if [[ $? -eq 0 ]]; then
-    echo "✓ 成功登录到 ${ACR_REGISTRY}"
+    echo "✓ Successfully logged in to ${ACR_REGISTRY}"
 else
-    echo "✗ 登录失败"
+    echo "✗ Login failed"
     exit 1
 fi
 
 echo ""
-echo "2. 验证 ACR 连通性..."
-
-# 测试拉取镜像
+echo "2. Verifying ACR connectivity..."
 if docker pull "${ACR_REGISTRY}/agentorbit/asdm-agentorbit-server:latest" 2>/dev/null; then
-    echo "✓ 镜像拉取成功"
+    echo "✓ Image pull succeeded"
 else
-    echo "⚠ 镜像不存在或拉取失败（可能镜像尚未推送）"
-    
-    # 测试基础连通性
+    echo "⚠ Image does not exist or pull failed (image may not be pushed yet)"
     if curl -s -I "https://${ACR_REGISTRY}/v2/" > /dev/null 2>&1; then
-        echo "✓ ACR 连通性测试通过"
+        echo "✓ ACR connectivity test passed"
     else
-        echo "✗ ACR 连通性测试失败"
+        echo "✗ ACR connectivity test failed"
         exit 1
     fi
 fi
 
+# Step 3: Configure environment variables for container
 echo ""
-echo "=== 配置完成 ==="
+echo "3. Configuring registry auth environment variables..."
+
+# Find the .env file
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ENV_FILE="${SCRIPT_DIR}/server/.env"
+
+if [[ ! -f "${ENV_FILE}" ]]; then
+    if [[ -f "${SCRIPT_DIR}/server/.env.example" ]]; then
+        cp "${SCRIPT_DIR}/server/.env.example" "${ENV_FILE}"
+        echo "Created .env from .env.example"
+    else
+        echo "⚠ .env file not found, creating minimal config"
+        mkdir -p "${SCRIPT_DIR}/server"
+    fi
+fi
+
+# Update or add DOCKER_REGISTRY_USERNAME and DOCKER_REGISTRY_PASSWORD
+if grep -q "^DOCKER_REGISTRY_USERNAME=" "${ENV_FILE}" 2>/dev/null; then
+    sed -i "s|^DOCKER_REGISTRY_USERNAME=.*|DOCKER_REGISTRY_USERNAME=${ACR_USERNAME}|" "${ENV_FILE}"
+else
+    echo "" >> "${ENV_FILE}"
+    echo "# Docker Registry authentication (auto-configured by configure-acr.sh)" >> "${ENV_FILE}"
+    echo "DOCKER_REGISTRY_USERNAME=${ACR_USERNAME}" >> "${ENV_FILE}"
+fi
+
+if grep -q "^DOCKER_REGISTRY_PASSWORD=" "${ENV_FILE}" 2>/dev/null; then
+    sed -i "s|^DOCKER_REGISTRY_PASSWORD=.*|DOCKER_REGISTRY_PASSWORD=${ACR_PASSWORD}|" "${ENV_FILE}"
+else
+    echo "DOCKER_REGISTRY_PASSWORD=${ACR_PASSWORD}" >> "${ENV_FILE}"
+fi
+
+echo "✓ DOCKER_REGISTRY_USERNAME and DOCKER_REGISTRY_PASSWORD set in ${ENV_FILE}"
+
 echo ""
-echo "现在可以运行部署脚本:"
+echo "=== Configuration Complete ==="
+echo ""
+echo "Next steps:"
 echo "  bash deploy.sh"
 echo ""
-echo "部署脚本将自动使用 ACR 中的镜像:"
+echo "The deployment will use ACR images with authentication:"
 echo "  - ${ACR_REGISTRY}/agentorbit/asdm-agentorbit-web:latest"
-echo "  - ${ACR_REGISTRY}/agentorbit/asdm-agentorbit-server:latest"
+echo "  - ${ACR_REGISTRY}/agentorbit/asdm-openclaw:latest (instance image)"
