@@ -283,15 +283,14 @@ export class DockerManager {
       }
     }
 
-    // Fix ownership for container user (node:1000) so the container can write to mounted volumes
-    // Without this, directories and files created by root on the host are not writable by the node user inside the container
-    const CONTAINER_UID = 1000;
-    const CONTAINER_GID = 1000;
+    // Fix permissions for container user (node:1000) so the container can write to mounted volumes
+    // Without this, directories and files created by the server process are not writable by the node user inside the OpenClaw container.
+    // We use chmod instead of chown because the server may not run as root.
     try {
       const { execSync } = await import('child_process');
-      execSync(`chown -R ${CONTAINER_UID}:${CONTAINER_GID} "${instanceDir}"`, { stdio: 'pipe' });
-    } catch (chownErr) {
-      console.warn(`[docker-manager] Failed to chown instance dir to ${CONTAINER_UID}:${CONTAINER_GID}:`, chownErr);
+      execSync(`chmod -R 777 "${instanceDir}"`, { stdio: 'pipe' });
+    } catch (chmodErr) {
+      console.warn(`[docker-manager] Failed to chmod instance dir:`, chmodErr);
     }
 
     return { configDir, workspaceDir };
