@@ -131,6 +131,12 @@ export class InstanceManager {
         // 等待容器健康检查通过
         await this.dockerManager.waitForHealthy(containerMetadata.containerId!);
 
+        // Extra check: ensure Gateway service is actually reachable
+        const containerName = containerMetadata.containerName;
+        const ports = containerMetadata.ports || {};
+        const internalPort = Object.keys(ports).find(k => ports[k] === port);
+        await this.waitForGatewayReady(containerMetadata.containerId!, port, containerName, internalPort ? parseInt(internalPort) : undefined);
+
         // 更新状态为 running
         await this.storage.updateInstanceStatus(id, 'running');
       } else if (request.type === 'kubernetes') {
@@ -258,7 +264,10 @@ export class InstanceManager {
         await this.dockerManager.waitForHealthy(instance.metadata.containerId);
 
         // 额外检查：确保 Gateway 服务真正可用（通过代理端口检查）
-        await this.waitForGatewayReady(instance.metadata.containerId, instance.port);
+        const containerName = instance.metadata.containerName;
+        const ports = instance.metadata.ports || {};
+        const internalPort = Object.keys(ports).find(k => ports[k] === instance.port);
+        await this.waitForGatewayReady(instance.metadata.containerId, instance.port, containerName, internalPort ? parseInt(internalPort) : undefined);
 
         // 更新状态为 running
         await this.storage.updateInstanceStatus(id, 'running');
@@ -545,10 +554,24 @@ export class InstanceManager {
 
   /**
    * 等待 Gateway 服务就绪（通过健康检查端点）
+   * 
+   * When DOCKER_NETWORK is set (containerized deployment), uses container name + internal port.
+   * Otherwise (host deployment), uses localhost + host port.
    */
-  private async waitForGatewayReady(containerId: string, port: number, timeout: number = 60000): Promise<void> {
+  private async waitForGatewayReady(containerId: string, port: number, containerName?: string, internalPort?: number, timeout: number = 60000): Promise<void> {
     const startTime = Date.now();
-    const healthUrl = `http://127.0.0.1:${port}/healthz`;
+
+    // Determine health check URL based on deployment mode
+    const dockerNetwork = process.env.DOCKER_NETWORK;
+    let healthUrl: string;
+    if (dockerNetwork && containerName && internalPort) {
+      // Containerized deployment: use Docker network DNS
+      healthUrl = `http://${containerName}:${internalPort}/healthz`;
+      console.log(`[instance-manager] Using Docker network URL for health check: ${healthUrl}`);
+    } else {
+      // Host deployment: use localhost
+      healthUrl = `http://127.0.0.1:${port}/healthz`;
+    }
 
     while (Date.now() - startTime < timeout) {
       try {

@@ -2,8 +2,9 @@
  * 实例 HTTP 代理中间件
  * 
  * 将 /_instance/{identifier}/* 路径的 HTTP 请求代理到 Docker 容器或 K8s Pod 的 Gateway
- * - Docker: /_instance/{port}/* -> http://localhost:{port}/*
- * - K8s:    /_instance/oc-{id}/* -> K8s API Server Service Proxy
+ * - Docker (host mode):       /_instance/{port}/* -> http://localhost:{port}/*
+ * - Docker (network mode):    /_instance/{port}/* -> http://openclaw-{name}:{internalPort}/*
+ * - K8s:                      /_instance/oc-{id}/* -> K8s API Server Service Proxy
  */
 
 import { Request, Response, NextFunction } from 'express';
@@ -149,9 +150,22 @@ export async function instanceProxyMiddleware(req: Request, res: Response, next:
       // 跳过自签证书验证
       httpsAgent = k8sManager.createHttpsAgent();
     } else {
-      // Docker 实例：直接连接 localhost
-      const port = instance.port || parseInt(instanceId, 10);
-      targetUrl = `http://localhost:${port}${targetPath}`;
+      // Docker instance: choose connection mode based on DOCKER_NETWORK
+      // - With DOCKER_NETWORK (containerized deployment): use container name + internal port
+      // - Without DOCKER_NETWORK (host deployment): use localhost + host port
+      const dockerNetwork = process.env.DOCKER_NETWORK;
+      const containerName = instance.metadata?.containerName;
+
+      if (dockerNetwork && containerName) {
+        // Resolve internal port from instance metadata.ports (e.g., { "18789": 18800 })
+        // The key is the container-internal port, the value is the host-mapped port.
+        const ports = instance.metadata?.ports || {};
+        const internalPort = Object.keys(ports).find(k => ports[k] === instance.port) || '18789';
+        targetUrl = `http://${containerName}:${internalPort}${targetPath}`;
+      } else {
+        const port = instance.port || parseInt(instanceId, 10);
+        targetUrl = `http://localhost:${port}${targetPath}`;
+      }
     }
 
     log.debug(`[${resolvedId}] Proxy target: ${targetUrl}`);

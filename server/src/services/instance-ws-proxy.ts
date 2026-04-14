@@ -89,7 +89,7 @@ async function validateInstance(instanceId: string, isK8s: boolean): Promise<{ v
 
 /**
  * 建立到 Gateway 的 WebSocket 连接并处理握手
- * 支持 Docker (ws://localhost:port/ws) 和 K8s (wss://api-server/.../proxy/ws)
+ * 支持 Docker (ws://localhost:port/ws 或 ws://containerName:internalPort/ws) 和 K8s (wss://api-server/.../proxy/ws)
  */
 function connectToGateway(instanceId: string, isK8s: boolean, instance: any, clientWs: WebSocket): Promise<WebSocket> {
   return new Promise((resolve, reject) => {
@@ -100,9 +100,21 @@ function connectToGateway(instanceId: string, isK8s: boolean, instance: any, cli
       const k8sManager = getK8sManager();
       containerWs = k8sManager.createProxyWebSocket(instanceId, '/ws');
     } else {
-      // Docker: 直接连接 localhost
-      const port = instance.port || parseInt(instanceId, 10);
-      const containerWsUrl = `ws://localhost:${port}/ws`;
+      // Docker: choose connection mode based on DOCKER_NETWORK
+      const dockerNetwork = process.env.DOCKER_NETWORK;
+      const containerName = instance.metadata?.containerName;
+
+      let containerWsUrl: string;
+      if (dockerNetwork && containerName) {
+        // Containerized deployment: use Docker network DNS
+        const ports = instance.metadata?.ports || {};
+        const internalPort = Object.keys(ports).find(k => ports[k] === instance.port) || '18789';
+        containerWsUrl = `ws://${containerName}:${internalPort}/ws`;
+      } else {
+        // Host deployment: use localhost
+        const port = instance.port || parseInt(instanceId, 10);
+        containerWsUrl = `ws://localhost:${port}/ws`;
+      }
       containerWs = new WebSocket(containerWsUrl);
     }
 

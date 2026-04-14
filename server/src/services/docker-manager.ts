@@ -382,10 +382,23 @@ export class DockerManager {
         StartPeriod: hc.startPeriodSeconds * 1e9,
       };
 
+      // Container name (used for Docker network communication)
+      const containerName = `openclaw-${config.name}`;
+
+      // Determine Docker network configuration
+      // When DOCKER_NETWORK is set (containerized deployment), join the network
+      // so the server can communicate with instance containers via container name.
+      // When not set (host deployment), instances remain on the default bridge network
+      // and the server communicates via localhost:hostPort.
+      const dockerNetwork = process.env.DOCKER_NETWORK;
+      const networkingConfig: { EndpointsConfig?: { [key: string]: any } } | undefined = dockerNetwork
+        ? { EndpointsConfig: { [dockerNetwork]: {} } }
+        : undefined;
+
       // Create container
       const container = await this.docker.createContainer({
         Image: image,
-        name: `openclaw-${config.name}`,
+        name: containerName,
         Env: envVars,
         Cmd: imageConfig.command,
         ExposedPorts: {
@@ -403,6 +416,7 @@ export class DockerManager {
           }
         },
         Healthcheck: healthCheck,
+        NetworkingConfig: networkingConfig,
       });
 
       // Start container
@@ -416,6 +430,7 @@ export class DockerManager {
 
       return {
         containerId: info.Id.substring(0, 12),
+        containerName,
         image: image,
         cpu: config.cpu || imageConfig.defaultCpu,
         memory: config.memory || imageConfig.defaultMemory,

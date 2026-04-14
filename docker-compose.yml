@@ -30,6 +30,11 @@ services:
     # Internal port only, proxied through nginx
     expose:
       - "3001"
+    environment:
+      # Docker network for container-to-container communication
+      # When set, OpenClaw instance containers are added to this network
+      # and the server communicates with them via container name instead of localhost
+      DOCKER_NETWORK: agentorbit-net
     env_file:
       - ./server/.env
     volumes:
