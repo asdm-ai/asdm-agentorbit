@@ -23,6 +23,9 @@ FROM node:22-alpine
 
 RUN corepack enable && corepack prepare pnpm@8.15.0 --activate
 
+# Install su-exec for dropping privileges in entrypoint
+RUN apk add --no-cache su-exec
+
 WORKDIR /app
 
 # Copy dependency declaration files
@@ -38,26 +41,21 @@ COPY --from=builder /app/server/dist ./server/dist
 # Copy K8s templates and config files (required at runtime)
 COPY server/config ./server/config
 
+# Copy entrypoint script
+COPY server/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
 WORKDIR /app/server
 
-# Docker GID build argument (must match host Docker group GID for socket access)
-ARG DOCKER_GID=988
-
-# Create non-root user with Docker group membership and data directories
-# Handle GID conflict: if GID already exists, reuse that group as docker group
-RUN EXISTING_GROUP=$(getent group ${DOCKER_GID} | cut -d: -f1) && \
-    if [ -n "$EXISTING_GROUP" ]; then \
-      DOCKER_GROUP_NAME="$EXISTING_GROUP"; \
-    else \
-      addgroup -g ${DOCKER_GID} -S docker && DOCKER_GROUP_NAME="docker"; \
-    fi && \
-    addgroup -g 1001 -S nodejs && \
+# Create non-root user and data directories (no build-time DOCKER_GID needed)
+# Docker group membership is handled at runtime by docker-entrypoint.sh
+RUN addgroup -g 1001 -S nodejs && \
     adduser -u 1001 -G nodejs -S -H -D nodejs && \
-    addgroup nodejs ${DOCKER_GROUP_NAME} && \
     mkdir -p data uploads && \
     chown -R nodejs:nodejs /app
 
-USER nodejs
+# Entrypoint runs as root to allow group modification, then drops to nodejs
+ENTRYPOINT ["docker-entrypoint.sh"]
 
 EXPOSE 3001
 
