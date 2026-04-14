@@ -44,10 +44,16 @@ WORKDIR /app/server
 ARG DOCKER_GID=988
 
 # Create non-root user with Docker group membership and data directories
-RUN addgroup -g ${DOCKER_GID} -S docker && \
+# Handle GID conflict: if GID already exists, reuse that group as docker group
+RUN EXISTING_GROUP=$(getent group ${DOCKER_GID} | cut -d: -f1) && \
+    if [ -n "$EXISTING_GROUP" ]; then \
+      DOCKER_GROUP_NAME="$EXISTING_GROUP"; \
+    else \
+      addgroup -g ${DOCKER_GID} -S docker && DOCKER_GROUP_NAME="docker"; \
+    fi && \
     addgroup -g 1001 -S nodejs && \
     adduser -u 1001 -G nodejs -S -H -D nodejs && \
-    addgroup nodejs docker && \
+    addgroup nodejs ${DOCKER_GROUP_NAME} && \
     mkdir -p data uploads && \
     chown -R nodejs:nodejs /app
 
