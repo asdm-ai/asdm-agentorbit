@@ -208,7 +208,7 @@ export class DockerManager {
   /**
    * 创建实例数据目录
    */
-  async createInstanceDataDir(instanceId: string): Promise<{ configDir: string; workspaceDir: string }> {
+  async createInstanceDataDir(instanceId: string, modelEnvVars?: Record<string, string>): Promise<{ configDir: string; workspaceDir: string }> {
     const instanceDir = path.join(this.dataRoot, instanceId);
     const configDir = path.join(instanceDir, 'config');
     const workspaceDir = path.join(instanceDir, 'workspace');
@@ -253,11 +253,12 @@ export class DockerManager {
         ];
         
         // 只替换已知的模板变量，动态生成的变量（如 OPENCLAW_LAST_TOUCHED_AT）由容器运行时处理
+        // 优先使用 modelEnvVars（来自 model-config-storage），回退到 process.env（来自 .env）
         template = template.replace(/\$\{([^}]+)\}/g, (_, varName) => {
           if (knownTemplateVars.includes(varName)) {
-            const value = process.env[varName];
+            const value = modelEnvVars?.[varName] || process.env[varName];
             if (value === undefined || value === '') {
-              console.warn('[docker-manager] Template variable ${' + varName + '} not set in .env');
+              console.warn('[docker-manager] Template variable ${' + varName + '} not set');
               return '';
             }
             return value;
@@ -312,7 +313,7 @@ export class DockerManager {
       const image = await this.ensureImage(imageConfig.image);
 
       // Create data directories
-      const { configDir, workspaceDir } = await this.createInstanceDataDir(config.name);
+      const { configDir, workspaceDir } = await this.createInstanceDataDir(config.name, config.envVars);
 
       const CONTAINER_PORT = imageConfig.containerPort;
 
