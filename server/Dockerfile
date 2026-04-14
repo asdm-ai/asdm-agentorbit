@@ -46,7 +46,7 @@ ARG DOCKER_GID=988
 # Create non-root user with Docker group membership and data directories
 RUN addgroup -g ${DOCKER_GID} -S docker && \
     addgroup -g 1001 -S nodejs && \
-    adduser -u 1001 -G nodejs -S nodejs && \
+    adduser -u 1001 -G nodejs -S -H -D nodejs && \
     addgroup nodejs docker && \
     mkdir -p data uploads && \
     chown -R nodejs:nodejs /app
