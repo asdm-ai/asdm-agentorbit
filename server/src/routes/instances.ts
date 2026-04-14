@@ -5,6 +5,7 @@
 import express, { Request, Response } from 'express';
 import { getInstanceManager } from '../services/instance-manager.js';
 import { getInfrastructureStorage } from '../services/infrastructure-storage.js';
+import { getModelConfigStorage } from '../services/model-config-storage.js';
 import { CreateInstanceRequest, ApiResponse, Instance } from '../types/instance.js';
 
 const router: express.Router = express.Router();
@@ -165,6 +166,17 @@ router.post('/', async (req: Request<{}, {}, CreateInstanceRequest>, res: Respon
       return res.status(400).json({
         success: false,
         error: 'Invalid deployment type. Must be "docker" or "kubernetes"'
+      });
+    }
+
+    // Validate that at least one model provider is configured
+    const modelStorage = getModelConfigStorage();
+    const providers = await modelStorage.getAllProviders();
+    if (providers.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'No model provider configured. Please add a model provider in Settings > Model Configuration first.',
+        code: 'NO_MODEL_PROVIDER'
       });
     }
 

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Instance, InstanceStatus, DeploymentType, ResourceUsage } from '../types/instance';
+import type { ModelProviderConfig } from '../types/model-config';
 import { getMainApiClient } from '../services/apiClient';
 import { InstanceCard } from '../components/instance/InstanceCard';
 import { CreateInstanceDialog } from '../components/instance/CreateInstanceDialog';
@@ -113,6 +114,9 @@ export const InstanceManagerPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
 
+  // Model provider state (for create button validation)
+  const [hasModelProvider, setHasModelProvider] = useState<boolean | null>(null);
+
   // Track if initial fetch has completed at least once
   const hasInitialFetched = useRef(false);
   // Prevent double-fetch in React 18 StrictMode (effects run twice in dev)
@@ -144,13 +148,15 @@ export const InstanceManagerPage: React.FC = () => {
         Promise.all([
           api.getInstances(),
           api.getDefaultInstance().catch(() => null),
+          api.getModelProviders().catch(() => [] as ModelProviderConfig[]),
         ]),
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error('Request timeout after 15s')), 15000)
         ),
       ]);
-      const [instanceList, defaultInstance] = result;
+      const [instanceList, defaultInstance, modelProviders] = result;
       setInstances(instanceList);
+      setHasModelProvider(modelProviders.length > 0);
       if (defaultInstance) {
         setDefaultInstanceId(defaultInstance.id);
       }
@@ -393,11 +399,17 @@ export const InstanceManagerPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setCreateDialogOpen(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-brand-500 hover:bg-brand-600 transition-colors shadow-theme-sm"
+                  disabled={hasModelProvider === false}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-brand-500 hover:bg-brand-600 transition-colors shadow-theme-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <PlusIcon className="w-4 h-4" />
                   创建实例
                 </button>
+                {hasModelProvider === false && (
+                  <span className="text-xs text-warning-600 dark:text-warning-400">
+                    请先配置模型服务
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -526,11 +538,17 @@ export const InstanceManagerPage: React.FC = () => {
             {instances.length === 0 && (
               <button
                 onClick={() => setCreateDialogOpen(true)}
-                className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-brand-500 hover:bg-brand-600 transition-colors shadow-theme-sm"
+                disabled={hasModelProvider === false}
+                className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-brand-500 hover:bg-brand-600 transition-colors shadow-theme-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <PlusIcon className="w-4 h-4" />
                 创建实例
               </button>
+            )}
+            {instances.length === 0 && hasModelProvider === false && (
+              <p className="mt-2 text-sm text-warning-600 dark:text-warning-400">
+                请先在「设置 → 模型配置」中添加模型服务
+              </p>
             )}
           </div>
         )}

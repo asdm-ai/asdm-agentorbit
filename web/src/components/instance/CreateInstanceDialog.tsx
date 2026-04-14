@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { DeploymentType } from '../../types/instance';
 import type { K8sClusterConfig, ImageConfig } from '../../types/infrastructure';
+import type { ModelProviderConfig } from '../../types/model-config';
 import { CloseIcon } from '../../icons';
 import { getMainApiClient } from '../../services/apiClient';
 
@@ -54,6 +55,7 @@ export const CreateInstanceDialog: React.FC<CreateInstanceDialogProps> = ({
   const [selectedClusterId, setSelectedClusterId] = useState<string>('');
   const [imageConfigs, setImageConfigs] = useState<ImageConfig[]>([]);
   const [selectedImageConfigId, setSelectedImageConfigId] = useState<string>('');
+  const [modelProviders, setModelProviders] = useState<ModelProviderConfig[]>([]);
   const [configLoading, setConfigLoading] = useState(false);
 
   // Fetch K8s clusters and image configs when dialog opens
@@ -73,10 +75,15 @@ export const CreateInstanceDialog: React.FC<CreateInstanceDialogProps> = ({
           console.error('[CreateInstanceDialog] Failed to fetch image configs:', err);
           return [] as ImageConfig[];
         }),
+        api.getModelProviders().catch((err) => {
+          console.error('[CreateInstanceDialog] Failed to fetch model providers:', err);
+          return [] as ModelProviderConfig[];
+        }),
       ])
-        .then(([clusters, images]) => {
+        .then(([clusters, images, models]) => {
           setK8sClusters(clusters);
           setImageConfigs(images);
+          setModelProviders(models);
 
           // Auto-select default K8s cluster
           const defaultCluster = clusters.find(c => c.isDefault) || clusters[0];
@@ -117,6 +124,7 @@ export const CreateInstanceDialog: React.FC<CreateInstanceDialogProps> = ({
 
   const isSubmitting = localIsSubmitting || externalIsSubmitting;
   const hasK8sClusters = k8sClusters.length > 0;
+  const hasModelProvider = modelProviders.length > 0;
   const selectedImageConfig = imageConfigs.find(img => img.id === selectedImageConfigId);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -178,6 +186,25 @@ export const CreateInstanceDialog: React.FC<CreateInstanceDialogProps> = ({
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {/* No Model Provider Warning */}
+          {!hasModelProvider && !configLoading && (
+            <div className="p-3 bg-warning-50 border border-warning-200 dark:bg-warning-500/10 dark:border-warning-500/20">
+              <div className="flex items-start gap-2">
+                <svg className="w-5 h-5 text-warning-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                </svg>
+                <div>
+                  <p className="text-sm font-medium text-warning-700 dark:text-warning-400">
+                    未配置模型服务
+                  </p>
+                  <p className="text-xs text-warning-600 dark:text-warning-400/80 mt-0.5">
+                    请先在「设置 → 模型配置」中添加模型服务，实例需要模型配置才能正常运行。
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Name */}
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
@@ -372,7 +399,7 @@ export const CreateInstanceDialog: React.FC<CreateInstanceDialogProps> = ({
             </button>
             <button
               type="submit"
-              disabled={!name.trim() || isSubmitting}
+              disabled={!name.trim() || isSubmitting || !hasModelProvider}
               className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-brand-500 hover:bg-brand-600 transition-colors shadow-theme-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSubmitting && <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
