@@ -393,10 +393,8 @@ build_images() {
   info "Building Docker images..."
   cd "${INSTALL_DIR}"
 
-  # Auto-detect Docker GID for socket access
-  local docker_gid
-  docker_gid=$(getent group docker 2>/dev/null | cut -d: -f3 || echo "988")
-  info "Detected Docker GID: ${docker_gid}"
+  # Note: Docker GID is now detected at runtime by docker-entrypoint.sh,
+  # so images are universal and don't need build-time DOCKER_GID
 
   # Check if we need to login to registry
   local registry_url="asdmimages.azurecr.io"
@@ -411,7 +409,7 @@ build_images() {
   fi
 
   # Build images
-  BASE_PATH="${BASE_PATH}" DOCKER_GID="${docker_gid}" docker compose build
+  BASE_PATH="${BASE_PATH}" docker compose build
   success "Docker images built successfully"
 
   # Push images if logged in
