@@ -160,6 +160,13 @@ export interface ImageConfig {
   healthCheck: ImageHealthCheck;
   /** K8s-specific defaults */
   k8sDefaults: ImageK8sDefaults;
+  /**
+   * Template environment variables for config file generation.
+   * These key-value pairs are used for ${VAR_NAME} substitution in config templates
+   * (e.g. openclaw.json) and also injected as container environment variables.
+   * Allows per-image customization of gateway auth, feature flags, etc.
+   */
+  templateEnvVars: Record<string, string>;
   /** Creation timestamp */
   createdAt: string;
   /** Last update timestamp */
@@ -181,6 +188,8 @@ export interface CreateImageConfigRequest {
   command?: string[];
   healthCheck?: Partial<ImageHealthCheck>;
   k8sDefaults?: Partial<ImageK8sDefaults>;
+  /** Template environment variables for config generation */
+  templateEnvVars?: Record<string, string>;
 }
 
 // Update image config request
@@ -198,4 +207,6 @@ export interface UpdateImageConfigRequest {
   command?: string[];
   healthCheck?: Partial<ImageHealthCheck>;
   k8sDefaults?: Partial<ImageK8sDefaults>;
+  /** Template environment variables for config generation */
+  templateEnvVars?: Record<string, string>;
 }

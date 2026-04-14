@@ -397,7 +397,7 @@ router.post('/images', async (req: Request, res: Response) => {
   try {
     const { name, image, isDefault, containerPort, configMountPath, workspaceMountPath,
             configFilePath, defaultCpu, defaultMemory, restartPolicy, command,
-            healthCheck, k8sDefaults } = req.body as CreateImageConfigRequest;
+            healthCheck, k8sDefaults, templateEnvVars } = req.body as CreateImageConfigRequest;
 
     if (!name || !image) {
       res.status(400).json({
@@ -423,6 +423,7 @@ router.post('/images', async (req: Request, res: Response) => {
       command,
       healthCheck,
       k8sDefaults,
+      templateEnvVars,
     });
 
     res.status(201).json({ success: true, data: newImage });

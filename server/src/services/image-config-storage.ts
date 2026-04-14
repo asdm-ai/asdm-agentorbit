@@ -15,6 +15,16 @@ import {
   K8sHttpProbe,
 } from '../types/infrastructure.js';
 
+// Default template environment variables for OpenClaw image
+const DEFAULT_TEMPLATE_ENV_VARS: Record<string, string> = {
+  OPENCLAW_GATEWAY_AUTH_MODE: process.env.OPENCLAW_GATEWAY_AUTH_MODE || 'password',
+  OPENCLAW_GATEWAY_PASSWORD: process.env.OPENCLAW_GATEWAY_PASSWORD || '',
+  OPENCLAW_GATEWAY_TOKEN: process.env.OPENCLAW_GATEWAY_TOKEN || '',
+  OPENCLAW_GATEWAY_DEVICE_TOKEN: process.env.OPENCLAW_GATEWAY_DEVICE_TOKEN || '',
+  OPENCLAW_CONTROL_UI_ORIGIN_1: process.env.OPENCLAW_CONTROL_UI_ORIGIN_1 || 'http://localhost:18789',
+  OPENCLAW_CONTROL_UI_ORIGIN_2: process.env.OPENCLAW_CONTROL_UI_ORIGIN_2 || 'http://127.0.0.1:18789',
+};
+
 // Default image configuration (system built-in)
 const DEFAULT_IMAGE_CONFIG: ImageConfig = {
   id: 'openclaw-latest',
@@ -52,6 +62,7 @@ const DEFAULT_IMAGE_CONFIG: ImageConfig = {
       failureThreshold: 3,
     },
   },
+  templateEnvVars: { ...DEFAULT_TEMPLATE_ENV_VARS },
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
 };
@@ -182,6 +193,7 @@ export class ImageConfigStorage {
       command: request.command ?? defaultConfig.command,
       healthCheck: this.mergeHealthCheck(defaultConfig.healthCheck, request.healthCheck),
       k8sDefaults: this.mergeK8sDefaults(defaultConfig.k8sDefaults, request.k8sDefaults),
+      templateEnvVars: request.templateEnvVars ?? { ...defaultConfig.templateEnvVars },
       createdAt: now,
       updatedAt: now,
     };
@@ -235,6 +247,7 @@ export class ImageConfigStorage {
       ...(request.k8sDefaults !== undefined && {
         k8sDefaults: this.mergeK8sDefaults(existing.k8sDefaults, request.k8sDefaults),
       }),
+      ...(request.templateEnvVars !== undefined && { templateEnvVars: request.templateEnvVars }),
       updatedAt: new Date().toISOString(),
     };
 

@@ -92,6 +92,8 @@ export interface ImageConfig {
   command: string[];
   healthCheck: ImageHealthCheck;
   k8sDefaults: ImageK8sDefaults;
+  /** Template environment variables for config file generation and container injection */
+  templateEnvVars: Record<string, string>;
   createdAt: string;
   updatedAt: string;
 }
@@ -110,6 +112,8 @@ export interface CreateImageConfigRequest {
   command?: string[];
   healthCheck?: Partial<ImageHealthCheck>;
   k8sDefaults?: Partial<ImageK8sDefaults>;
+  /** Template environment variables for config generation */
+  templateEnvVars?: Record<string, string>;
 }
 
 export interface UpdateImageConfigRequest {
@@ -126,4 +130,6 @@ export interface UpdateImageConfigRequest {
   command?: string[];
   healthCheck?: Partial<ImageHealthCheck>;
   k8sDefaults?: Partial<ImageK8sDefaults>;
+  /** Template environment variables for config generation */
+  templateEnvVars?: Record<string, string>;
 }

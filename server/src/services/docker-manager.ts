@@ -208,7 +208,7 @@ export class DockerManager {
   /**
    * 创建实例数据目录
    */
-  async createInstanceDataDir(instanceId: string, modelEnvVars?: Record<string, string>): Promise<{ configDir: string; workspaceDir: string }> {
+  async createInstanceDataDir(instanceId: string, modelEnvVars?: Record<string, string>, templateEnvVars?: Record<string, string>): Promise<{ configDir: string; workspaceDir: string }> {
     const instanceDir = path.join(this.dataRoot, instanceId);
     const configDir = path.join(instanceDir, 'config');
     const workspaceDir = path.join(instanceDir, 'workspace');
@@ -222,7 +222,7 @@ export class DockerManager {
     await fs.mkdir(path.join(workspaceDir, 'history'), { recursive: true });
     await fs.mkdir(path.join(workspaceDir, 'tools'), { recursive: true });
 
-    // 写入 OpenClaw 配置（从模板生成，替换环境变量后写入）
+        // 写入 OpenClaw 配置（从模板生成，替换环境变量后写入）
     const configPath = path.join(configDir, 'openclaw.json');
     try {
       await fs.access(configPath);
@@ -232,38 +232,48 @@ export class DockerManager {
       try {
         let template = await fs.readFile(templatePath, 'utf-8');
         
-        // 定义已知的模板变量列表（不包括动态生成的变量）
-        const knownTemplateVars = [
-          'OPENCLAW_MODEL_PROVIDER',
-          'OPENCLAW_MODEL_BASE_URL', 
-          'OPENCLAW_MODEL_ID',
-          'OPENCLAW_MODEL_NAME',
-          'OPENCLAW_MODEL_ALIAS',
-          'OPENCLAW_MODEL_REASONING',
-          'OPENCLAW_MODEL_CONTEXT_WINDOW',
-          'OPENCLAW_MODEL_MAX_TOKENS',
-          'OPENCLAW_MAX_CONCURRENT',
-          'OPENCLAW_SEARCH_PROVIDER',
-          'OPENCLAW_SEARCH_API_KEY',
-          'OPENCLAW_GATEWAY_AUTH_MODE',
-          'OPENCLAW_GATEWAY_PASSWORD',
-          'OPENCLAW_CONTROL_UI_ORIGIN_1',
-          'OPENCLAW_CONTROL_UI_ORIGIN_2',
-          'OPENCLAW_MODEL_API_KEY'
-        ];
-        
-        // 只替换已知的模板变量，动态生成的变量（如 OPENCLAW_LAST_TOUCHED_AT）由容器运行时处理
-        // 优先使用 modelEnvVars（来自 model-config-storage），回退到 process.env（来自 .env）
+        // Merge template variable sources with priority:
+        //   1. modelEnvVars (from model-config-storage) — model-specific settings
+        //   2. templateEnvVars (from imageConfig) — per-image settings (gateway auth, etc.)
+        //   3. process.env (from .env) — legacy fallback
+        const mergedEnvVars: Record<string, string> = {};
+        // Start with process.env as base fallback
+        for (const key of Object.keys(process.env)) {
+          const val = process.env[key];
+          if (val !== undefined && val !== '') {
+            mergedEnvVars[key] = val;
+          }
+        }
+        // Overlay templateEnvVars (from image config)
+        if (templateEnvVars) {
+          Object.entries(templateEnvVars).forEach(([k, v]) => {
+            if (v !== undefined && v !== '') {
+              mergedEnvVars[k] = v;
+            }
+          });
+        }
+        // Overlay modelEnvVars (highest priority, from model config)
+        if (modelEnvVars) {
+          Object.entries(modelEnvVars).forEach(([k, v]) => {
+            if (v !== undefined && v !== '') {
+              mergedEnvVars[k] = v;
+            }
+          });
+        }
+
+        // Replace all ${VAR_NAME} patterns in the template
+        // Known variables get replaced with values; unknown ones are left as-is for runtime
+        const knownVarPrefixes = ['OPENCLAW_'];
         template = template.replace(/\$\{([^}]+)\}/g, (_, varName) => {
-          if (knownTemplateVars.includes(varName)) {
-            const value = modelEnvVars?.[varName] || process.env[varName];
+          if (knownVarPrefixes.some(prefix => varName.startsWith(prefix))) {
+            const value = mergedEnvVars[varName];
             if (value === undefined || value === '') {
               console.warn('[docker-manager] Template variable ${' + varName + '} not set');
               return '';
             }
             return value;
           }
-          // 对于未知变量（如动态生成的 OPENCLAW_LAST_TOUCHED_AT），保持原样
+          // For non-OPENCLAW variables, keep as-is
           return `\${${varName}}`;
         });
         
@@ -313,12 +323,21 @@ export class DockerManager {
       const image = await this.ensureImage(imageConfig.image);
 
       // Create data directories
-      const { configDir, workspaceDir } = await this.createInstanceDataDir(config.name, config.envVars);
+      // Merge model env vars with instance-specific overrides (token as gateway password)
+      const configEnvVars: Record<string, string> = {
+        ...config.envVars,
+        OPENCLAW_GATEWAY_PASSWORD: config.token,
+      };
+      const { configDir, workspaceDir } = await this.createInstanceDataDir(config.name, configEnvVars, imageConfig.templateEnvVars);
 
       const CONTAINER_PORT = imageConfig.containerPort;
 
       // Prepare environment variables
-      const templateEnvVars = this.getTemplateEnvVars();
+      // Build from imageConfig.templateEnvVars (primary) + model env vars (from instance config)
+      // templateEnvVars contains gateway auth, control UI origins, and other per-image settings
+      const envVarsFromTemplate = Object.entries(imageConfig.templateEnvVars || {})
+        .filter(([, v]) => v !== undefined && v !== '')
+        .map(([k, v]) => `${k}=${v}`);
       // Calculate Node.js heap limit (70% of memory)
       const memoryBytes = this.parseMemory(config.memory || imageConfig.defaultMemory);
       const heapLimitMB = Math.floor((memoryBytes * 0.7) / (1024 * 1024));
@@ -327,7 +346,7 @@ export class DockerManager {
         `OPENCLAW_API_KEY=${config.token}`,
         `OPENCLAW_CONFIG_PATH=${imageConfig.configFilePath}`,
         `NODE_OPTIONS=--max-old-space-size=${heapLimitMB}`,
-        ...templateEnvVars,
+        ...envVarsFromTemplate,
         ...(config.envVars ? Object.entries(config.envVars).map(([k, v]) => `${k}=${v}`) : [])
       ];
 
@@ -664,45 +683,6 @@ export class DockerManager {
     }
 
     throw new Error('Container health check timeout');
-  }
-
-  /**
-   * 获取模板所需的环境变量列表
-   * 从宿主机 .env 读取 OPENCLAW_* 变量，注入到容器中供 openclaw.json 模板替换
-   */
-  private getTemplateEnvVars(): string[] {
-    const templateVarNames = [
-      'OPENCLAW_MODEL_PROVIDER',
-      'OPENCLAW_MODEL_BASE_URL',
-      'OPENCLAW_MODEL_ID',
-      'OPENCLAW_MODEL_NAME',
-      'OPENCLAW_MODEL_ALIAS',
-      'OPENCLAW_MODEL_REASONING',
-      'OPENCLAW_MODEL_CONTEXT_WINDOW',
-      'OPENCLAW_MODEL_MAX_TOKENS',
-      'OPENCLAW_MAX_CONCURRENT',
-      'OPENCLAW_SEARCH_PROVIDER',
-      'OPENCLAW_SEARCH_API_KEY',
-      'OPENCLAW_GATEWAY_AUTH_MODE',
-      'OPENCLAW_GATEWAY_PASSWORD',
-      'OPENCLAW_CONTROL_UI_ORIGIN_1',
-      'OPENCLAW_CONTROL_UI_ORIGIN_2',
-      'OPENCLAW_MODEL_API_KEY',
-    ];
-
-    const missing = templateVarNames.filter(key => !process.env[key] || process.env[key] === '');
-    if (missing.length > 0) {
-      console.warn(`[docker-manager] ${missing.length} template env vars missing: ${missing.join(', ')}`);
-    }
-
-    const envVars = templateVarNames
-      .filter(key => process.env[key] !== undefined && process.env[key] !== '')
-      .map(key => `${key}=${process.env[key]}`);
-
-    // 动态生成 OPENCLAW_LAST_TOUCHED_AT（ISO 8601 格式时间戳）
-    envVars.push(`OPENCLAW_LAST_TOUCHED_AT=${new Date().toISOString()}`);
-
-    return envVars;
   }
 
   /**

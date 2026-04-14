@@ -35,6 +35,31 @@ const ImageConfigForm: React.FC<ImageFormProps> = ({ image, onSubmit, onCancel, 
   const [restartPolicy, setRestartPolicy] = useState(image?.restartPolicy || 'unless-stopped');
   const [command, setCommand] = useState(image?.command?.join(' ') || 'node openclaw.mjs gateway --allow-unconfigured --bind lan');
   const [isDefault, setIsDefault] = useState(image?.isDefault ?? false);
+  const [templateEnvVars, setTemplateEnvVars] = useState<Record<string, string>>(
+    image?.templateEnvVars || {}
+  );
+  const [newEnvKey, setNewEnvKey] = useState('');
+  const [newEnvValue, setNewEnvValue] = useState('');
+
+  const addEnvVar = () => {
+    const key = newEnvKey.trim();
+    if (!key) return;
+    setTemplateEnvVars(prev => ({ ...prev, [key]: newEnvValue }));
+    setNewEnvKey('');
+    setNewEnvValue('');
+  };
+
+  const removeEnvVar = (key: string) => {
+    setTemplateEnvVars(prev => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const updateEnvVar = (key: string, value: string) => {
+    setTemplateEnvVars(prev => ({ ...prev, [key]: value }));
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +75,7 @@ const ImageConfigForm: React.FC<ImageFormProps> = ({ image, onSubmit, onCancel, 
       defaultMemory,
       restartPolicy,
       command: command.split(/\s+/).filter(Boolean),
+      templateEnvVars,
     };
     onSubmit(data);
   };
@@ -110,6 +136,70 @@ const ImageConfigForm: React.FC<ImageFormProps> = ({ image, onSubmit, onCancel, 
       <div className="flex items-center gap-2">
         <input type="checkbox" id="isDefault" checked={isDefault} onChange={e => setIsDefault(e.target.checked)} className="rounded border-gray-300 text-brand-500 focus:ring-brand-500" />
         <label htmlFor="isDefault" className="text-sm text-gray-700 dark:text-gray-300">Set as default image</label>
+      </div>
+
+      {/* Template Environment Variables */}
+      <div className="space-y-3">
+        <div>
+          <label className={labelCls}>Template Environment Variables</label>
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5 mb-2">
+            Key-value pairs used for $&#123;VAR&#125; substitution in config templates and injected as container env vars.
+            Use for gateway auth, feature flags, etc.
+          </p>
+        </div>
+
+        {/* Existing env vars */}
+        {Object.entries(templateEnvVars).length > 0 && (
+          <div className="space-y-2">
+            {Object.entries(templateEnvVars).map(([key, value]) => (
+              <div key={key} className="flex items-center gap-2">
+                <span className="flex-shrink-0 text-xs font-mono font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 px-2 py-1.5 rounded min-w-[180px]">{key}</span>
+                <input
+                  className="flex-1 px-2 py-1.5 text-xs font-mono border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-1 focus:ring-brand-500 outline-none"
+                  value={value}
+                  onChange={e => updateEnvVar(key, e.target.value)}
+                  type={key.toLowerCase().includes('password') || key.toLowerCase().includes('key') || key.toLowerCase().includes('secret') ? 'password' : 'text'}
+                  placeholder="value"
+                />
+                <button
+                  type="button"
+                  onClick={() => removeEnvVar(key)}
+                  className="flex-shrink-0 p-1.5 text-gray-400 hover:text-error-500 transition-colors"
+                  title="Remove"
+                >
+                  <TrashBinIcon className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Add new env var */}
+        <div className="flex items-center gap-2">
+          <input
+            className="flex-1 px-2 py-1.5 text-xs font-mono border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-1 focus:ring-brand-500 outline-none"
+            value={newEnvKey}
+            onChange={e => setNewEnvKey(e.target.value)}
+            placeholder="ENV_VAR_NAME"
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addEnvVar(); } }}
+          />
+          <span className="text-gray-400">=</span>
+          <input
+            className="flex-1 px-2 py-1.5 text-xs font-mono border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-1 focus:ring-brand-500 outline-none"
+            value={newEnvValue}
+            onChange={e => setNewEnvValue(e.target.value)}
+            placeholder="value"
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addEnvVar(); } }}
+          />
+          <button
+            type="button"
+            onClick={addEnvVar}
+            disabled={!newEnvKey.trim()}
+            className="flex-shrink-0 px-2 py-1.5 text-xs font-medium text-brand-600 bg-brand-50 hover:bg-brand-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors rounded dark:text-brand-400 dark:bg-brand-500/10"
+          >
+            Add
+          </button>
+        </div>
       </div>
 
       <div className="flex justify-end gap-3 pt-2">
@@ -195,6 +285,23 @@ const ImageDetailPanel: React.FC<ImageDetailProps> = ({ image }) => {
               {k8s.readinessProbe.httpGet.path}:{k8s.readinessProbe.httpGet.port}, delay {k8s.readinessProbe.initialDelaySeconds}s, period {k8s.readinessProbe.periodSeconds}s
             </span>
           </div>
+
+          {/* Template Env Vars */}
+          {image.templateEnvVars && Object.keys(image.templateEnvVars).length > 0 && (
+            <div>
+              <span className="font-semibold text-gray-600 dark:text-gray-400">Template Env Vars: </span>
+              <div className="mt-1 ml-2 space-y-0.5">
+                {Object.entries(image.templateEnvVars).map(([k, v]) => {
+                  const isSensitive = /password|key|secret|token/i.test(k);
+                  return (
+                    <div key={k} className="font-mono">
+                      <span className="text-gray-600 dark:text-gray-400">{k}</span>=<span className="text-gray-700 dark:text-gray-300">{isSensitive ? '••••••••' : v}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Timestamps */}
           <div className="text-gray-400 dark:text-gray-500">

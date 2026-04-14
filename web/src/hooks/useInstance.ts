@@ -125,7 +125,7 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-        const response = await fetch(`${gatewayUrl}/health`, {
+        const response = await fetch(`${gatewayUrl}/healthz`, {
           method: 'GET',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,

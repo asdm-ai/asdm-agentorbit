@@ -250,7 +250,8 @@ export class K8sManager {
     const image = imageConfig.image;
 
     // Prepare environment variables
-    const envVars = this.getTemplateEnvVars(config);
+    // Build from imageConfig.templateEnvVars (primary) + model env vars (from instance config)
+    const envVars = this.getEnvVarsFromImageConfig(imageConfig, config);
     envVars.push({ name: 'OPENCLAW_API_KEY', value: config.token });
     envVars.push({ name: 'OPENCLAW_CONFIG_PATH', value: imageConfig.configFilePath });
 
@@ -1045,36 +1046,27 @@ export class K8sManager {
   }
 
   /**
-   * 获取模板环境变量列表
+   * Build environment variables from imageConfig.templateEnvVars + instance env vars
+   * Replaces the old getTemplateEnvVars() that read from process.env
    */
-  private getTemplateEnvVars(config?: K8sInstanceConfig): Array<{ name: string; value: string }> {
-    const templateVarNames = [
-      'OPENCLAW_MODEL_PROVIDER',
-      'OPENCLAW_MODEL_BASE_URL',
-      'OPENCLAW_MODEL_ID',
-      'OPENCLAW_MODEL_NAME',
-      'OPENCLAW_MODEL_ALIAS',
-      'OPENCLAW_MODEL_REASONING',
-      'OPENCLAW_MODEL_CONTEXT_WINDOW',
-      'OPENCLAW_MODEL_MAX_TOKENS',
-      'OPENCLAW_MAX_CONCURRENT',
-      'OPENCLAW_SEARCH_PROVIDER',
-      'OPENCLAW_SEARCH_API_KEY',
-      'OPENCLAW_GATEWAY_AUTH_MODE',
-      'OPENCLAW_GATEWAY_PASSWORD',
-      'OPENCLAW_CONTROL_UI_ORIGIN_1',
-      'OPENCLAW_CONTROL_UI_ORIGIN_2',
-      'OPENCLAW_MODEL_API_KEY',
-    ];
+  private getEnvVarsFromImageConfig(
+    imageConfig: any,
+    config?: K8sInstanceConfig
+  ): Array<{ name: string; value: string }> {
+    // Start with templateEnvVars from image config
+    const envVars: Array<{ name: string; value: string }> = [];
+    if (imageConfig.templateEnvVars) {
+      for (const [k, v] of Object.entries(imageConfig.templateEnvVars)) {
+        if (v !== undefined && v !== '') {
+          envVars.push({ name: k, value: v as string });
+        }
+      }
+    }
 
-    const envVars = templateVarNames
-      .filter(key => process.env[key] !== undefined && process.env[key] !== '')
-      .map(key => ({ name: key, value: process.env[key]! }));
-
-    // 动态生成 OPENCLAW_LAST_TOUCHED_AT
+    // Dynamic timestamp
     envVars.push({ name: 'OPENCLAW_LAST_TOUCHED_AT', value: new Date().toISOString() });
 
-    // 额外的 envVars
+    // Instance-specific env vars (highest priority, from model config)
     if (config?.envVars) {
       for (const [k, v] of Object.entries(config.envVars)) {
         envVars.push({ name: k, value: v });
