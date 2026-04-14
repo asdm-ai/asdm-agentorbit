@@ -41,6 +41,6 @@ USER nginx-app
 EXPOSE 5183
 
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=10s \
-  CMD wget -qO- http://localhost:5183/ > /dev/null 2>&1 || exit 1
+  CMD wget -qO- http://0.0.0.0:5183/ > /dev/null 2>&1 || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]
