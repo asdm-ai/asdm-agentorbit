@@ -142,7 +142,8 @@ function connectToGateway(instanceId: string, isK8s: boolean, instance: any, cli
 
           // 发送 connect.request 完成握手
           // 使用 gateway-client 模式，包含 password 认证
-          const gatewayPassword = process.env.OPENCLAW_GATEWAY_PASSWORD;
+          // The Gateway password is the instance token (injected as OPENCLAW_GATEWAY_PASSWORD at creation time)
+          const gatewayPassword = instance.token;
           const connectRequest: any = {
             type: 'req',
             id: randomUUID(),
