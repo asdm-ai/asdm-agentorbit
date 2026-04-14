@@ -41,12 +41,9 @@ COPY server/config ./server/config
 WORKDIR /app/server
 
 # Create non-root user and data directories
-# Docker group GID can be passed via DOCKER_GID build arg (default 988)
-ARG DOCKER_GID=988
-RUN addgroup -g ${DOCKER_GID} -S docker && \
-    addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001 -G nodejs && \
-    addgroup nodejs docker && \
+# Note: Docker group will be added at runtime if needed
+RUN addgroup -g 1001 nodejs && \
+    adduser -u 1001 -G nodejs -D nodejs && \
     mkdir -p data uploads && \
     chown -R nodejs:nodejs /app
 

@@ -6,6 +6,7 @@
 #   bash deploy.sh [OPTIONS]
 #
 # Options:
+#   --mode MODE             Deployment mode: build, start, full [default: full]
 #   --version VERSION       Specify version (git tag or branch) [default: main]
 #   --port PORT             Web service port [default: 5183]
 #   --base-path PATH        Deployment sub-path [default: /]
@@ -16,6 +17,11 @@
 #   --non-interactive       Non-interactive mode (CI/CD, use defaults)
 #   --uninstall             Uninstall AgentOrbit (stop containers, remove data)
 #   --help                  Show this help message
+#
+# Modes:
+#   build     Only build and push Docker images (no service startup)
+#   start     Only start services using pre-built images from registry
+#   full      Complete deployment (build + start) [default]
 #
 
 set -euo pipefail
@@ -28,6 +34,7 @@ COMPOSE_FILE="docker-compose.yml"
 ENV_FILE="server/.env"
 
 # Default values
+DEPLOY_MODE="full"
 VERSION="main"
 PORT="5183"
 BASE_PATH="/"
@@ -69,6 +76,7 @@ ${BOLD}USAGE${NC}
   bash deploy.sh [OPTIONS]
 
 ${BOLD}OPTIONS${NC}
+  --mode MODE             Deployment mode: build, start, full [default: full]
   --version VERSION       Specify version (git tag or branch) [default: main]
   --port PORT             Web service port [default: 5183]
   --base-path PATH        Deployment sub-path [default: /]
@@ -80,9 +88,20 @@ ${BOLD}OPTIONS${NC}
   --uninstall             Uninstall AgentOrbit (stop containers, remove data)
   --help                  Show this help message
 
+${BOLD}MODES${NC}
+  build     Only build and push Docker images (no service startup)
+  start     Only start services using pre-built images from registry
+  full      Complete deployment (build + start) [default]
+
 ${BOLD}EXAMPLES${NC}
-  # Basic deployment (default, with local Docker mode)
+  # Full deployment (default, with local Docker mode)
   bash deploy.sh
+
+  # Build only - create Docker images
+  bash deploy.sh --mode build
+
+  # Start only - use pre-built images
+  bash deploy.sh --mode start --port 8080
 
   # Specify version and port
   bash deploy.sh --version v1.0.0 --port 8080
@@ -117,6 +136,7 @@ EOF
 parse_args() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
+      --mode)       DEPLOY_MODE="$2"; shift 2 ;;
       --version)    VERSION="$2"; shift 2 ;;
       --port)       PORT="$2"; shift 2 ;;
       --base-path)  BASE_PATH="$2"; shift 2 ;;
@@ -130,6 +150,12 @@ parse_args() {
       *) error "Unknown option: $1"; show_help ;;
     esac
   done
+
+  # Validate --mode parameter
+  case "${DEPLOY_MODE}" in
+    build|start|full) ;;
+    *) error "Invalid mode: ${DEPLOY_MODE}. Must be one of: build, start, full"; show_help ;;
+  esac
 
   # Validate --use-bind-mount requires --data-dir
   if [[ "${USE_BIND_MOUNT}" == true && -z "${DATA_DIR}" ]]; then
@@ -372,14 +398,43 @@ build_images() {
   docker_gid=$(getent group docker 2>/dev/null | cut -d: -f3 || echo "988")
   info "Detected Docker GID: ${docker_gid}"
 
+  # Check if we need to login to registry
+  local registry_url="asdmimages.azurecr.io"
+  if docker compose config | grep -q "${registry_url}"; then
+    info "Detected Azure Container Registry: ${registry_url}"
+    if ! docker login "${registry_url}" &>/dev/null; then
+      warn "Not logged into ${registry_url}. Images will be built but not pushed."
+      info "To push images, run: docker login ${registry_url}"
+    else
+      success "Logged into ${registry_url}"
+    fi
+  fi
+
+  # Build images
   BASE_PATH="${BASE_PATH}" DOCKER_GID="${docker_gid}" docker compose build
   success "Docker images built successfully"
+
+  # Push images if logged in
+  if docker compose config | grep -q "${registry_url}" && docker login "${registry_url}" &>/dev/null; then
+    info "Pushing images to registry..."
+    docker compose push
+    success "Docker images pushed successfully"
+  else
+    info "Skipping image push (not logged in or no registry configured)"
+  fi
 }
 
 start_services() {
   info "Starting services..."
   cd "${INSTALL_DIR}"
-  PORT="${PORT}" docker compose up -d
+  
+  # Use --no-build flag in start mode to avoid rebuilding
+  if [[ "${DEPLOY_MODE}" == "start" ]]; then
+    PORT="${PORT}" docker compose up -d --no-build
+  else
+    PORT="${PORT}" docker compose up -d
+  fi
+  
   success "Services started"
 }
 
@@ -526,12 +581,88 @@ main() {
   bold "AgentOrbit Deploy — Docker Compose (Production)"
   separator
   echo ""
+  info "Mode:      ${DEPLOY_MODE}"
   info "Version:   ${VERSION}"
   info "Port:      ${PORT}"
   info "Base path: ${BASE_PATH}"
   info "Docker:    $([ "${NO_DOCKER}" == true ] && echo "disabled" || echo "enabled (local mode)")"
   [[ -n "${DATA_DIR}" ]] && info "Data dir:  ${DATA_DIR} (bind mount: ${USE_BIND_MOUNT})"
   echo ""
+
+  case "${DEPLOY_MODE}" in
+    build)
+      run_build_mode
+      ;;
+    start)
+      run_start_mode
+      ;;
+    full)
+      run_full_mode
+      ;;
+  esac
+}
+
+run_build_mode() {
+  bold "Running in BUILD mode (image build only)..."
+  separator
+  
+  # Step 1: Prerequisite checks (optional)
+  if [[ "${SKIP_CHECK}" == false ]]; then
+    run_prerequisite_checks
+  fi
+
+  # Step 2: Get code
+  get_code
+
+  # Step 3: Configure environment variables
+  configure_env
+
+  # Step 4: Configure compose overrides
+  configure_compose
+
+  # Step 5: Build images
+  build_images
+
+  separator
+  success "Build mode completed - Docker images are ready"
+  info "To start services, run: bash deploy.sh --mode start"
+  separator
+}
+
+run_start_mode() {
+  bold "Running in START mode (service start only)..."
+  separator
+
+  # Step 1: Prerequisite checks (required for start mode)
+  if [[ "${SKIP_CHECK}" == false ]]; then
+    run_prerequisite_checks
+  fi
+
+  # Step 2: Get code
+  get_code
+
+  # Step 3: Configure environment variables
+  configure_env
+
+  # Step 4: Configure compose overrides
+  configure_compose
+
+  # Step 5: Start services (skip build)
+  start_services
+
+  # Step 6: Health check
+  wait_for_healthy
+
+  # Step 7: Verify Docker Socket
+  verify_docker_socket
+
+  # Step 8: Print access info
+  print_access_info
+}
+
+run_full_mode() {
+  bold "Running in FULL mode (complete deployment)..."
+  separator
 
   # Step 1: Prerequisite checks
   if [[ "${SKIP_CHECK}" == false ]]; then
