@@ -105,56 +105,6 @@ export const useInstance = (options: UseInstanceOptions = {}): UseInstanceReturn
   // 过滤运行中的实例
   const runningInstances = instances.filter((i) => i.status === 'running');
 
-  /**
-   * 等待 Gateway 健康检查通过（指数退避 + 网络感知）
-   */
-  const waitForGatewayHealthy = useCallback(async (gatewayUrl: string): Promise<boolean> => {
-    const baseDelay = 1000;
-    const maxDelay = 16000;
-    const maxRetries = 8;
-
-    for (let i = 0; i < maxRetries; i++) {
-      // Skip if offline
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        console.log('[useInstance] Network offline, skipping health check');
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        continue;
-      }
-
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-        const response = await fetch(`${gatewayUrl}/healthz`, {
-          method: 'GET',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-        });
-
-        clearTimeout(timeoutId);
-
-        if (response.ok) {
-          console.log('[useInstance] Gateway is healthy');
-          return true;
-        }
-      } catch {
-        // Continue retrying
-      }
-
-      // Exponential backoff with jitter
-      const delay = Math.min(baseDelay * Math.pow(2, i), maxDelay);
-      const jitter = delay * (0.8 + Math.random() * 0.4);
-
-      if (i < maxRetries - 1) {
-        console.log(`[useInstance] Waiting for Gateway... (${i + 1}/${maxRetries}, retry in ${Math.round(jitter / 1000)}s)`);
-        await new Promise(resolve => setTimeout(resolve, jitter));
-      }
-    }
-
-    console.warn('[useInstance] Gateway health check failed after retries, proceeding anyway');
-    return false;
-  }, []);
-
 /**
  * Connect to a specific instance's Gateway and set up session integration.
  * 
@@ -214,15 +164,20 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
       let gatewayUrl: string;
       let wsUrl: string;
 
+      // K8s instances use instance ID for proxy routing; Docker instances use port
+      const instanceProxyId = targetInstance.type === 'kubernetes'
+        ? targetInstance.id
+        : targetInstance.port;
+
       if (isDev) {
-        gatewayUrl = `http://localhost:3001/_instance/${targetInstance.port}`;
-        wsUrl = `ws://localhost:3001/_instance/${targetInstance.port}/ws`;
+        gatewayUrl = `http://localhost:3001/_instance/${instanceProxyId}`;
+        wsUrl = `ws://localhost:3001/_instance/${instanceProxyId}/ws`;
       } else {
         const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:';
         const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const host = window.location.host;
-        gatewayUrl = `${protocol}//${host}${BASE_URL}/_instance/${targetInstance.port}`;
-        wsUrl = `${wsProtocol}//${host}${BASE_URL}/_instance/${targetInstance.port}/ws`;
+        gatewayUrl = `${protocol}//${host}${BASE_URL}/_instance/${instanceProxyId}`;
+        wsUrl = `${wsProtocol}//${host}${BASE_URL}/_instance/${instanceProxyId}/ws`;
       }
 
       console.log('[useInstance] Connecting to instance:', {
@@ -231,17 +186,14 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
       });
 
       setIsConnecting(true);
-      
-      // Step 1: Wait for Gateway health check
-      await waitForGatewayHealthy(gatewayUrl);
 
-      // Step 2: Update settings BEFORE switching WS mode
+      // Step 1: Update settings BEFORE switching WS mode
       setApiBaseUrl(gatewayUrl);
       setGatewayToken(targetInstance.token);
       chatService.updateBaseUrl(gatewayUrl);
       chatService.updateToken(targetInstance.token);
 
-      // Step 3: Switch to WebSocket mode (this disconnects old WS and creates new one)
+      // Step 2: Switch to WebSocket mode (this disconnects old WS and creates new one)
       if (connectionMode === 'ws') {
         chatService.switchMode('ws', wsUrl);
         
@@ -253,24 +205,20 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
           throw new Error('Failed to create WebSocket client');
         }
 
-        // Step 4: WAIT for the new WS connection to be established
+        // Step 3: WAIT for the new WS connection to be established
         // This is the key fix - we must wait before doing any session operations
         try {
-          await wsClient.waitForOpen(30000); // 30s timeout for K8s proxy chain
+          await wsClient.waitForOpen(15000); // 15s timeout (K8s proxy chain can be slow)
           console.log('[useInstance] WebSocket connection established');
         } catch (error) {
           console.warn('[useInstance] WebSocket open timed out, attempting anyway:', error);
           // For K8s instances, continue even on timeout - it might still connect
         }
 
-        // Step 5: Verify WS is actually connected before proceeding
-        if (!wsClient.connected) {
-          console.warn('[useInstance] WS not connected after waitForOpen, waiting additional time...');
-          // Give it a few more seconds for K8s proxy chains
-          await new Promise(resolve => setTimeout(resolve, 3000));
-        }
+        // Step 4: WS is ready (waitForOpen already guarantees it)
+        // No additional sleep needed — waitForOpen succeeded or we proceed on timeout
 
-        // Step 6: NOW we can safely do session operations
+        // Step 5: NOW we can safely do session operations
         console.log('[useInstance] Setting up session integration...');
         
         // Clear any previous sessions and mark as loading
@@ -278,15 +226,14 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
         
         // Subscribe to session changes with retry logic
         // New instances may need time to initialize session handlers
-        const subscribeWithRetry = async (maxRetries = 3, baseDelayMs = 3000): Promise<boolean> => {
+        const subscribeWithRetry = async (maxRetries = 3, baseDelayMs = 1000): Promise<boolean> => {
           for (let attempt = 1; attempt <= maxRetries; attempt++) {
             try {
               console.log(`[useInstance] Subscribing to session changes (attempt ${attempt}/${maxRetries})...`);
               
-              // Create a promise that resolves when subscribe completes or rejects on timeout/error
+              // Use a shorter timeout for subscribe (5s instead of default 30s)
               await new Promise<void>((resolve, reject) => {
-                // Use a shorter timeout for subscribe itself (15s instead of default 30s)
-                wsClient.call('sessions.subscribe', {}, 15000).then(() => {
+                wsClient.call('sessions.subscribe', {}, 5000).then(() => {
                   resolve();
                 }).catch((err: unknown) => {
                   reject(err);
@@ -302,7 +249,7 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
                 // Clean up the listener after a reasonable time if not resolved yet
                 setTimeout(() => {
                   unsubscribe();
-                }, 15000);
+                }, 5000);
               });
               
               // Set up the event listener permanently after successful subscription
@@ -319,7 +266,7 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
               console.warn(`[useInstance] Subscribe attempt ${attempt}/${maxRetries} failed:`, err);
               
               if (attempt < maxRetries) {
-                const delay = baseDelayMs * Math.pow(2, attempt - 1);
+                const delay = baseDelayMs * attempt; // Linear backoff: 1s, 2s, 3s
                 console.log(`[useInstance] Retrying subscribe in ${Math.round(delay / 1000)}s...`);
                 await new Promise(resolve => setTimeout(resolve, delay));
               }
@@ -331,17 +278,17 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
         };
 
         // Fetch sessions with auto-retry
-        const fetchWithRetry = async (retries = 3, delayMs = 5000): Promise<boolean> => {
+        const fetchWithRetry = async (retries = 3, delayMs = 2000): Promise<boolean> => {
           let lastError: Error | null = null;
           for (let attempt = 1; attempt <= retries; attempt++) {
             // Double-check WS is connected before each attempt
             if (!wsClient.connected) {
               console.warn(`[useInstance] WS not connected at attempt ${attempt}, waiting...`);
-              await new Promise(resolve => setTimeout(resolve, 2000));
+              await new Promise(resolve => setTimeout(resolve, 1000));
             }
             
             try {
-              await fetchGatewaySessions(wsClient, 60000);
+              await fetchGatewaySessions(wsClient, 30000);
               // Check if sessions were actually loaded
               const { sessionsLoaded } = useChatStore.getState();
               if (sessionsLoaded) {
@@ -357,7 +304,7 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
             }
             
             if (attempt < retries) {
-              const delay = delayMs * Math.pow(2, attempt - 1);
+              const delay = delayMs * attempt; // Linear backoff: 2s, 4s
               console.log(`[useInstance] Retrying in ${Math.round(delay / 1000)}s...`);
               await new Promise(resolve => setTimeout(resolve, delay));
             }
@@ -369,28 +316,25 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
           return false;
         };
 
-        // Execute subscribe first, then fetch (both with retry)
-        console.log('[useInstance] Starting session integration (subscribe + fetch)...');
+        // Execute subscribe and fetch in PARALLEL for faster startup
+        console.log('[useInstance] Starting session integration (subscribe + fetch in parallel)...');
         
-        // Run subscribe and then fetch in sequence
-        await subscribeWithRetry(); // Don't block entirely on subscribe failure
-        
-        const loadSuccess = await fetchWithRetry();
-        
-        if (!loadSuccess) {
-          console.warn('[useInstance] Session loading did not complete successfully');
+        const [subscribeOk, fetchOk] = await Promise.all([
+          subscribeWithRetry(),
+          fetchWithRetry(),
+        ]);
+
+        if (!subscribeOk || !fetchOk) {
+          console.warn('[useInstance] Session integration partially failed:', { subscribeOk, fetchOk });
         }
 
         // Set up reconnect handler to restore session subscription on future reconnects
         wsClient.onReconnect(() => {
           console.log('[useInstance] Reconnected, restoring session subscription');
-          subscribeWithRetry().then(() => {
-            return fetchWithRetry();
-          }).then((success) => {
-            if (!success) {
-              console.warn('[useInstance] Session reload after reconnect failed');
-            }
-          }).catch((err) => {
+          Promise.all([
+            subscribeWithRetry(),
+            fetchWithRetry(),
+          ]).catch((err) => {
             console.error('[useInstance] Failed to restore sessions after reconnect:', err);
           });
         });
@@ -410,7 +354,7 @@ const connectToInstance = useCallback(async (instance: Instance): Promise<boolea
       setConnectionState(null); // Always release mutex on error
       return false;
     }
-  }, [connectionMode, isConnected, isConnecting, isConnectionInProgress, setConnectionState, setApiBaseUrl, setGatewayToken, waitForGatewayHealthy, subscribeGatewaySessions, fetchGatewaySessions]);
+  }, [connectionMode, isConnected, isConnecting, isConnectionInProgress, setConnectionState, setApiBaseUrl, setGatewayToken, subscribeGatewaySessions, fetchGatewaySessions]);
 
   /**
    * 重新连接到当前实例

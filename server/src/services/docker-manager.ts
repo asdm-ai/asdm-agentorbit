@@ -261,17 +261,31 @@ export class DockerManager {
           });
         }
 
+        // Default values for optional template variables
+        const templateDefaults: Record<string, string> = {
+          OPENCLAW_MAX_CONCURRENT: '4',
+          OPENCLAW_SEARCH_PROVIDER: '',
+          OPENCLAW_SEARCH_API_KEY: '',
+        };
+
         // Replace all ${VAR_NAME} patterns in the template
-        // Known variables get replaced with values; unknown ones are left as-is for runtime
+        // Known variables get replaced with values; unknown ones get defaults or are removed
         const knownVarPrefixes = ['OPENCLAW_'];
         template = template.replace(/\$\{([^}]+)\}/g, (_, varName) => {
           if (knownVarPrefixes.some(prefix => varName.startsWith(prefix))) {
             const value = mergedEnvVars[varName];
-            if (value === undefined || value === '') {
-              console.warn('[docker-manager] Template variable ${' + varName + '} not set');
-              return '';
+            if (value !== undefined && value !== '') {
+              return value;
             }
-            return value;
+            // Use default value if available
+            const defaultValue = templateDefaults[varName];
+            if (defaultValue !== undefined) {
+              console.warn('[docker-manager] Template variable ${' + varName + '} not set, using default: "' + defaultValue + '"');
+              return defaultValue;
+            }
+            // No default — replace with empty string to avoid invalid JSON
+            console.warn('[docker-manager] Template variable ${' + varName + '} not set and no default, replacing with empty string');
+            return '';
           }
           // For non-OPENCLAW variables, keep as-is
           return `\${${varName}}`;

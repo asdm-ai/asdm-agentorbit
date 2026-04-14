@@ -10,7 +10,8 @@
 import { Request, Response, NextFunction } from 'express';
 import { createLogger } from '../utils/logger.js';
 import { getInstanceStorage } from '../services/instance-storage.js';
-import { getK8sManager } from '../services/k8s-manager.js';
+import { getK8sManager, K8sManager } from '../services/k8s-manager.js';
+import { getInfrastructureStorage } from '../services/infrastructure-storage.js';
 import axios, { AxiosError } from 'axios';
 
 const log = createLogger('InstanceProxy');
@@ -139,15 +140,28 @@ export async function instanceProxyMiddleware(req: Request, res: Response, next:
     let httpsAgent: any = undefined;
 
     if (actualK8s) {
-      // K8s 实例：使用 API Server Service Proxy
-      const k8sManager = getK8sManager();
+      // K8s instance: use API Server Service Proxy with the correct cluster's K8sManager
+      const infraId = instance.infrastructureId;
+      let k8sManager: K8sManager;
+      if (infraId && infraId !== 'default') {
+        const infraStorage = getInfrastructureStorage();
+        const cluster = await infraStorage.getK8sClusterById(infraId);
+        if (!cluster) {
+          log.error(`K8s cluster ${infraId} not found for instance ${resolvedId}`);
+          res.status(500).json({ success: false, error: `K8s cluster ${infraId} not found` });
+          return;
+        }
+        k8sManager = K8sManager.createFromKubeconfigString(cluster.kubeconfigContent, cluster.namespace, cluster.skipTlsVerify);
+      } else {
+        k8sManager = getK8sManager();
+      }
       targetUrl = k8sManager.getServiceProxyUrl(resolvedId, targetPath);
-      // K8s API Server 认证
+      // K8s API Server authentication
       const k8sToken = k8sManager.getAuthToken();
       if (k8sToken) {
         headers['Authorization'] = `Bearer ${k8sToken}`;
       }
-      // 跳过自签证书验证
+      // Skip self-signed certificate verification
       httpsAgent = k8sManager.createHttpsAgent();
     } else {
       // Docker instance: choose connection mode based on DOCKER_NETWORK

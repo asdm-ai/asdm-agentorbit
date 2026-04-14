@@ -13,7 +13,9 @@ import { Server as HTTPServer } from 'http';
 import { randomUUID } from 'crypto';
 import { createLogger } from '../utils/logger.js';
 import { getInstanceStorage } from './instance-storage.js';
-import { getK8sManager } from './k8s-manager.js';
+import { getK8sManager, K8sManager } from './k8s-manager.js';
+import { getInfrastructureStorage } from './infrastructure-storage.js';
+import { getImageConfigStorage } from './image-config-storage.js';
 
 const log = createLogger('InstanceWSProxy');
 
@@ -92,12 +94,44 @@ async function validateInstance(instanceId: string, isK8s: boolean): Promise<{ v
  * 支持 Docker (ws://localhost:port/ws 或 ws://containerName:internalPort/ws) 和 K8s (wss://api-server/.../proxy/ws)
  */
 function connectToGateway(instanceId: string, isK8s: boolean, instance: any, clientWs: WebSocket): Promise<WebSocket> {
-  return new Promise((resolve, reject) => {
+  return new Promise(async (resolve, reject) => {
     let containerWs: WebSocket;
 
+    // Resolve Gateway password before establishing connection
+    // - Docker: instance.token is set as OPENCLAW_GATEWAY_PASSWORD at creation time
+    // - K8s: OPENCLAW_GATEWAY_PASSWORD comes from imageConfig.templateEnvVars (may differ from instance.token)
+    let gatewayPassword = instance.token;
     if (isK8s) {
-      // K8s: 通过 API Server Service Proxy 连接
-      const k8sManager = getK8sManager();
+      try {
+        const imageConfigStorage = getImageConfigStorage();
+        const imageConfigId = instance.metadata?.imageConfigId;
+        if (imageConfigId) {
+          const imageConfig = await imageConfigStorage.getImageConfigById(imageConfigId);
+          if (imageConfig?.templateEnvVars?.OPENCLAW_GATEWAY_PASSWORD) {
+            gatewayPassword = imageConfig.templateEnvVars.OPENCLAW_GATEWAY_PASSWORD;
+            log.info(`[${instance.id}] Using OPENCLAW_GATEWAY_PASSWORD from imageConfig for Gateway auth`);
+          }
+        }
+      } catch (e) {
+        log.warn(`[${instance.id}] Failed to read imageConfig for Gateway password, falling back to instance.token`);
+      }
+    }
+
+    if (isK8s) {
+      // K8s: connect via API Server Service Proxy using the correct cluster's K8sManager
+      const infraId = instance.infrastructureId;
+      let k8sManager: K8sManager;
+      if (infraId && infraId !== 'default') {
+        const infraStorage = getInfrastructureStorage();
+        const cluster = await infraStorage.getK8sClusterById(infraId);
+        if (!cluster) {
+          reject(new Error(`K8s cluster ${infraId} not found`));
+          return;
+        }
+        k8sManager = K8sManager.createFromKubeconfigString(cluster.kubeconfigContent, cluster.namespace, cluster.skipTlsVerify);
+      } else {
+        k8sManager = getK8sManager();
+      }
       containerWs = k8sManager.createProxyWebSocket(instanceId, '/ws');
     } else {
       // Docker: choose connection mode based on DOCKER_NETWORK
@@ -140,10 +174,6 @@ function connectToGateway(instanceId: string, isK8s: boolean, instance: any, cli
         if (message.type === 'event' && message.event === 'connect.challenge') {
           log.info(`[${resolvedId}] Received connect.challenge, sending connect.request`);
 
-          // 发送 connect.request 完成握手
-          // 使用 gateway-client 模式，包含 password 认证
-          // The Gateway password is the instance token (injected as OPENCLAW_GATEWAY_PASSWORD at creation time)
-          const gatewayPassword = instance.token;
           const connectRequest: any = {
             type: 'req',
             id: randomUUID(),

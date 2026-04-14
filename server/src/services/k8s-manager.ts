@@ -8,6 +8,7 @@ import * as k8s from '@kubernetes/client-node';
 import * as https from 'https';
 import * as fs from 'fs';
 import * as path from 'path';
+import { WebSocket } from 'ws';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { InstanceStatus } from '../types/instance.js';
 import { getImageConfigStorage } from './image-config-storage.js';
@@ -122,6 +123,7 @@ export class K8sManager {
     manager.authToken = user?.token || '';
 
     manager.k8sApi = manager.kc.makeApiClient(k8s.CoreV1Api);
+    manager.defaultContainerPort = null;
     return manager;
   }
 
@@ -253,6 +255,9 @@ export class K8sManager {
     // Build from imageConfig.templateEnvVars (primary) + model env vars (from instance config)
     const envVars = this.getEnvVarsFromImageConfig(imageConfig, config);
     envVars.push({ name: 'OPENCLAW_API_KEY', value: config.token });
+    // Override OPENCLAW_GATEWAY_PASSWORD with instance token for WS proxy auth consistency
+    // (Docker mode also uses instance.token as OPENCLAW_GATEWAY_PASSWORD)
+    envVars.push({ name: 'OPENCLAW_GATEWAY_PASSWORD', value: config.token });
     envVars.push({ name: 'OPENCLAW_CONFIG_PATH', value: imageConfig.configFilePath });
 
     // Parse resource limits
@@ -837,22 +842,24 @@ export class K8sManager {
 
   /**
    * 创建携带认证的 WebSocket 连接
+   * Uses https.Agent with rejectUnauthorized for self-signed K8s API Server certs
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  createProxyWebSocket(instanceId: string, wsPath: string = '/ws'): any {
-    const WebSocket = require('ws');
+  createProxyWebSocket(instanceId: string, wsPath: string = '/ws'): WebSocket {
     const url = this.getServiceProxyWsUrl(instanceId, wsPath);
     const token = this.getAuthToken();
 
-    const options: any = {
+    const options: WebSocket.ClientOptions = {
       headers: {
         Authorization: `Bearer ${token}`,
       },
     };
 
-    // K8s API Server 通常使用自签证书，需要跳过 TLS 验证
+    // K8s API Server typically uses self-signed certificates
+    // ws library requires rejectUnauthorized to be set via an https.Agent, not as a top-level option
     if (this.skipTlsVerify) {
-      options.rejectUnauthorized = false;
+      options.agent = new https.Agent({
+        rejectUnauthorized: false,
+      });
     }
 
     return new WebSocket(url, options);
@@ -1018,15 +1025,28 @@ export class K8sManager {
       // 构建 envVars 到 value 的映射
       const envMap = new Map(envVars.map(e => [e.name, e.value]));
 
-      // 替换所有 ${VAR} 占位符
-      template = template.replace(/\$\{([^}]+)\}/g, (match, varName) => {
+      // Default values for optional template variables
+      const templateDefaults: Record<string, string> = {
+        OPENCLAW_MAX_CONCURRENT: '4',
+        OPENCLAW_SEARCH_PROVIDER: '',
+        OPENCLAW_SEARCH_API_KEY: '',
+      };
+
+      // Replace all ${VAR} placeholders
+      template = template.replace(/\$\{([^}]+)\}/g, (_match, varName) => {
         const value = envMap.get(varName);
         if (value !== undefined) {
           return value;
         }
-        // 对于未知变量保持原样（OpenClaw 运行时会处理）
-        console.warn(`[k8s-manager] Template variable ${varName} not set, keeping as-is`);
-        return match;
+        // Use default value if available, otherwise remove the placeholder
+        const defaultValue = templateDefaults[varName];
+        if (defaultValue !== undefined) {
+          console.warn(`[k8s-manager] Template variable ${varName} not set, using default: "${defaultValue}"`);
+          return defaultValue;
+        }
+        // For unknown variables, use empty string to avoid invalid JSON
+        console.warn(`[k8s-manager] Template variable ${varName} not set and no default, replacing with empty string`);
+        return '';
       });
 
       return template;
