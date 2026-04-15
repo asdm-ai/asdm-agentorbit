@@ -28,7 +28,7 @@ set -euo pipefail
 
 # ==================== Configuration ====================
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_URL="https://github.com/asdm-ai/agentorbit.git"
+REPO_URL="https://github.com/asdm-ai/asdm-agentorbit.git"
 INSTALL_DIR="${SCRIPT_DIR}"
 COMPOSE_FILE="docker-compose.yml"
 ENV_FILE="server/.env"

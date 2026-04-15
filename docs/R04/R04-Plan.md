@@ -82,10 +82,10 @@ graph TB
 | | 任务 2.2: docker-compose 优化 | ✅ 已完成 | Docker Socket 挂载、数据持久化、健康检查、日志限制、自定义网络 |
 | | 任务 2.3: 一键部署脚本 | ✅ 已完成 | deploy.sh + dev-setup.sh + contrib/nginx/agentorbit-dev.conf |
 | | 任务 2.4: 部署验证测试 | ✅ 已完成 | deploy-test.sh 端到端部署验证 |
-| **Phase 3** | **用户手册编写** | ⏳ 待开始 | |
-| | 任务 3.1: 管理员部署手册（部署/运维/故障排查） | ⏳ 待开始 | docs/handbook/admin-guide.md |
-| | 任务 3.2: 用户操作手册（实例管理/聊天/设置） | ⏳ 待开始 | docs/handbook/user-guide.md |
-| | 任务 3.3: 配置参考手册（环境变量/数据模型/API） | ⏳ 待开始 | docs/handbook/config-reference.md |
+| **Phase 3** | **用户手册编写** | ✅ 已完成 | |
+| | 任务 3.1: 管理员部署手册（部署/运维/故障排查） | ✅ 已完成 | docs/handbook/admin-guide.md |
+| | 任务 3.2: 用户操作手册（实例管理/聊天/设置） | ✅ 已完成 | docs/handbook/user-guide.md |
+| | 任务 3.3: 配置参考手册（环境变量/数据模型/API） | ✅ 已完成 | docs/handbook/config-reference.md |
 
 **状态说明：** ✅ 已完成 | 🔶 部分完成 | ⏳ 待开始
 
@@ -1246,6 +1246,27 @@ volumes:
 #### 交付物
 
 - docs/handbook/admin-guide.md — 管理员部署手册
+- docs/handbook/user-guide.md — 用户操作手册
+- docs/handbook/config-reference.md — 配置参考手册
+- docs/handbook/README.md — 手册索引（预留）
+
+#### Phase 3 完成总结
+
+**实际交付物清单**：
+
+| 交付物 | 文件路径 | 说明 |
+|--------|----------|------|
+| 管理员部署手册 | docs/handbook/admin-guide.md | 10 章，含 4 张 Mermaid 图（部署架构图、网络通信图、Docker Socket 权限处理流程图、故障排查决策树），覆盖系统要求、部署方式、架构说明、配置说明、首次启动、基础设施配置、日常运维、故障排查、安全加固、卸载 |
+| 用户操作手册 | docs/handbook/user-guide.md | 8 章 + 附录，含 2 张 Mermaid 图（实例切换时序图、生命周期状态图），覆盖快速开始、实例管理、对话功能、会话管理、实例切换、模型配置、设置页面、常见问题 |
+| 配置参考手册 | docs/handbook/config-reference.md | 8 章，含 3 张 Mermaid 图（实体关系图、环境变量优先级流程图、配置迁移流程图），覆盖环境变量、docker-compose 配置、基础设施配置、镜像配置、模型配置、API 参考、数据目录结构、环境变量优先级 |
+| 手册索引 | docs/handbook/README.md | 预留，当前为空 |
+
+**手册编写质量**：
+
+1. **章节内容充实**：每个章节包含背景说明、操作意图、步骤详解和预期结果，管理员手册 1377 行、用户手册 647 行、配置参考 691 行
+2. **图文并茂**：合计 9 张 Mermaid 图表（管理员 4 张、用户 2 张、配置参考 3 张），涵盖架构示意、流程步骤、状态转换、时序交互、实体关系等
+3. **面向目标用户**：管理员手册风格严谨专业，侧重系统架构、配置原理和排障逻辑；用户手册风格亲切易懂，侧重操作步骤和效果展示
+4. **内容准确性**：所有手册严格基于已实现功能编写，与代码实际行为保持一致
 
 ### 任务 3.2: 用户操作手册
 
@@ -1324,8 +1345,6 @@ volumes:
 #### 交付物
 
 - docs/handbook/user-guide.md — 用户操作手册
-
-### 任务 3.3: 配置参考手册
 
 面向所有用户的完整配置参考。
 
@@ -1426,8 +1445,6 @@ volumes:
 
 - docs/handbook/config-reference.md — 配置参考手册
 
-#### 验收标准（Phase 3 整体）
-
 - 管理员手册覆盖从零部署到日常运维的完整流程，包含 deploy.sh 全部参数说明
 - 用户手册覆盖所有前端功能的操作说明，包含实例管理/聊天/设置三大页面完整操作流程
 - 配置参考手册包含所有环境变量、数据模型字段、API 端点的详细说明
@@ -1499,9 +1516,9 @@ Phase 1 和 Phase 2 已全部完成，项目当前功能完整可用。手册须
 | 20 | .dockerignore | 2.1 | ✅ 已完成 | Docker 构建排除规则 |
 | 21 | server/src/middleware/instance-proxy.ts | R02+ | ✅ 已完成 | 实例 HTTP 代理中间件（/_instance/{port\|oc-id}/* 代理） |
 | 22 | server/src/services/instance-ws-proxy.ts | R02+ | ✅ 已完成 | 实例 WebSocket 代理服务（Gateway 握手协议转换） |
-| 23 | docs/handbook/admin-guide.md | 3.1 | ⏳ 待创建 | 管理员部署手册 |
-| 24 | docs/handbook/user-guide.md | 3.2 | ⏳ 待创建 | 用户操作手册 |
-| 25 | docs/handbook/config-reference.md | 3.3 | ⏳ 待创建 | 配置参考手册 |
+| 23 | docs/handbook/admin-guide.md | 3.1 | ✅ 已完成 | 管理员部署手册（10 章，含部署架构图、网络通信图、Docker Socket 权限处理流程图、故障排查决策树） |
+| 24 | docs/handbook/user-guide.md | 3.2 | ✅ 已完成 | 用户操作手册（8 章 + 附录，含实例切换时序图、生命周期状态图） |
+| 25 | docs/handbook/config-reference.md | 3.3 | ✅ 已完成 | 配置参考手册（8 章，含实体关系图、环境变量优先级流程图、配置迁移流程图） |
 
 ### 修改文件
 
@@ -1527,6 +1544,11 @@ Phase 1 和 Phase 2 已全部完成，项目当前功能完整可用。手册须
 | 18 | web/src/components/ui/LoadingOverlay.tsx | R02+ | ✅ 已完成 | 异步操作反馈组件 |
 | 19 | web/src/components/instance/ConfirmDialog.tsx | R02+ | ✅ 已完成 | 通用确认弹窗组件 |
 | 20 | configure-acr.sh | R02+ | ✅ 已完成 | ACR 私有镜像仓库认证配置脚本 |
+| 21 | server/docker-entrypoint.sh | 2.1 | ✅ 已完成 | Docker 容器入口脚本（自动检测 Docker Socket GID 并降权运行） |
+| 22 | web/src/components/settings/ConnectionModeToggle.tsx | R02+ | ✅ 已完成 | 连接模式切换组件（WS/HTTP） |
+| 23 | web/src/components/settings/ModelSelector.tsx | R02+ | ✅ 已完成 | 模型选择器组件 |
+| 24 | web/src/components/instance/LogViewer.tsx | R02+ | ✅ 已完成 | 终端风格日志查看器组件 |
+| 25 | web/src/components/instance/ResourceMonitor.tsx | R02+ | ✅ 已完成 | 资源监控组件（CPU/内存进度条） |
 
 ---
 
@@ -1534,7 +1556,7 @@ Phase 1 和 Phase 2 已全部完成，项目当前功能完整可用。手册须
 
 1. ~~**Phase 1 按顺序实施**~~：✅ 已完成
 2. ~~**Phase 2 按顺序实施**~~：✅ 已完成（2.1 Dockerfile 优化 → 2.2 docker-compose 优化 → 2.3 一键部署脚本 → 2.4 部署验证测试）
-3. **Phase 3 用户手册编写**：⏳ 待开始（基于已完成的功能实现编写手册）
+3. ~~**Phase 3 用户手册编写**~~：✅ 已完成（3.1 管理员部署手册 → 3.2 用户操作手册 → 3.3 配置参考手册）
 
 ---
 
@@ -1555,3 +1577,42 @@ Phase 1 和 Phase 2 已全部完成，项目当前功能完整可用。手册须
 | ACR 私有镜像拉取 | Docker 容器创建时需要从私有仓库拉取镜像 | 通过环境变量 DOCKER_REGISTRY_USERNAME/PASSWORD 配置认证，支持 registry-specific 认证 | ✅ 已解决 |
 
 > **已移除的风险项**：SSH 连接稳定性、SSH 凭据安全 — 当前版本暂不支持 SSH 远程模式。
+
+---
+
+## R04 完成总结
+
+R04 版本的所有三个 Phase 均已完成，AgentOrbit 现已具备完整的可配置性、可部署性和文档支持。
+
+### 完成状态
+
+| Phase | 状态 | 完成时间 |
+|-------|------|---------|
+| Phase 0: 前置修复与增强 | ✅ 已完成 | R02 发布后 |
+| Phase 1: 可配置性改进 | ✅ 已完成 | 6 个子任务全部完成 |
+| Phase 2: 可部署性改进 | ✅ 已完成 | 4 个子任务全部完成 |
+| Phase 3: 用户手册编写 | ✅ 已完成 | 3 个子任务全部完成 |
+
+### 关键成果
+
+1. **可配置性**：Docker 主机、K8s 集群、镜像配置和模型提供者全部从环境变量迁移到界面管理，支持动态增删改查
+2. **可部署性**：提供 `deploy.sh`（Docker Compose 生产部署）和 `dev-setup.sh`（源码开发启动）两套完整部署方案，支持 ACR 私有镜像认证
+3. **文档覆盖**：三份手册合计 2700+ 行，覆盖管理员部署运维、用户操作、配置参考全流程
+
+### 新增文件统计
+
+| 类别 | 数量 | 说明 |
+|------|------|------|
+| 服务端类型定义 | 3 | infrastructure.ts、model-config.ts、instance.ts（新增字段） |
+| 服务端存储层 | 3 | infrastructure-storage.ts、image-config-storage.ts、model-config-storage.ts |
+| 服务端路由 | 2 | infrastructures.ts、models.ts |
+| 服务端中间件 | 1 | instance-proxy.ts（HTTP 代理） |
+| 服务端代理 | 1 | instance-ws-proxy.ts（WebSocket 代理） |
+| 前端页面 | 3 | SettingsPage.tsx、InstanceManagerPage.tsx、ChatPage.tsx |
+| 前端设置组件 | 9 | InfrastructureTab、ModelConfigTab、ImageConfigTab、SystemConfigTab、DockerHostCard、K8sClusterForm、ModelProviderForm、ConnectionModeToggle、ModelSelector |
+| 前端实例组件 | 5 | InstanceCard、CreateInstanceDialog、ConfirmDialog、LogViewer、ResourceMonitor |
+| 前端 UI 组件 | 1 | LoadingOverlay.tsx |
+| 部署脚本 | 3 | deploy.sh、dev-setup.sh、configure-acr.sh |
+| Docker 配置 | 4 | server/Dockerfile、web/Dockerfile、docker-compose.yml、.dockerignore |
+| Nginx 配置 | 1 | contrib/nginx/agentorbit-dev.conf |
+| 用户手册 | 4 | admin-guide.md、user-guide.md、config-reference.md、README.md |
