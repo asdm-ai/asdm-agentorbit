@@ -82,10 +82,10 @@ graph TB
 | | 任务 2.2: docker-compose 优化 | ✅ 已完成 | Docker Socket 挂载、数据持久化、健康检查、日志限制、自定义网络 |
 | | 任务 2.3: 一键部署脚本 | ✅ 已完成 | deploy.sh + dev-setup.sh + contrib/nginx/agentorbit-dev.conf |
 | | 任务 2.4: 部署验证测试 | ✅ 已完成 | deploy-test.sh 端到端部署验证 |
-| **Phase 3** | **用户手册编写** | 🔶 部分完成 | |
-| | 任务 3.1: 管理员部署手册 | ⏳ 待开始 | docs/handbook/admin-guide.md |
-| | 任务 3.2: 用户操作手册 | ⏳ 待开始 | docs/handbook/user-guide.md |
-| | 任务 3.3: 配置参考手册 | ⏳ 待开始 | docs/handbook/config-reference.md |
+| **Phase 3** | **用户手册编写** | ⏳ 待开始 | |
+| | 任务 3.1: 管理员部署手册（部署/运维/故障排查） | ⏳ 待开始 | docs/handbook/admin-guide.md |
+| | 任务 3.2: 用户操作手册（实例管理/聊天/设置） | ⏳ 待开始 | docs/handbook/user-guide.md |
+| | 任务 3.3: 配置参考手册（环境变量/数据模型/API） | ⏳ 待开始 | docs/handbook/config-reference.md |
 
 **状态说明：** ✅ 已完成 | 🔶 部分完成 | ⏳ 待开始
 
@@ -1142,7 +1142,18 @@ volumes:
 
 ### 目标
 
-为管理员和用户分别提供操作手册，降低使用门槛。
+为管理员和用户分别提供操作手册，降低使用门槛。手册内容须严格基于已实现的功能，与代码实际行为保持一致。
+
+### 编写原则
+
+1. **章节内容充实**：每个章节必须有详细的文字性描述，不能只列出标题和条目。应包含背景说明、操作意图、步骤详解和预期结果，让读者无需借助外部资料即可完成操作。
+2. **图文并茂**：合理使用表格和 Mermaid 图表展示内容。
+   - 表格适用于：配置参数说明、API 端点列表、状态流转、命令参数对比等结构化数据
+   - Mermaid 图表适用于：架构示意（graph）、流程步骤（flowchart）、状态转换（stateDiagram）、时序交互（sequenceDiagram）等需要可视化表达的内容
+   - 每个手册至少包含 3 张 Mermaid 图（管理员手册：部署架构图、服务启动流程图、故障排查决策树；用户手册：实例生命周期状态图、聊天交互时序图、设置页面导航图）
+3. **面向目标用户编写**：
+   - **管理员手册**：面向有运维经验的系统管理员，风格严谨专业，使用精确的技术术语，侧重系统架构、配置原理和排障逻辑。命令行操作给出完整命令及输出示例，配置项说明默认值和取值范围，故障排查提供决策树和根因分析思路。
+   - **用户操作手册**：面向非技术背景的终端用户，风格亲切易懂，避免不必要的技术术语，侧重操作步骤和效果展示。每步操作配以界面截图标注，用"点击→输入→确认"等口语化描述，首次出现的术语给出简明解释，常见问题用问答形式编写。
 
 ### 任务 3.1: 管理员部署手册
 
@@ -1150,17 +1161,87 @@ volumes:
 
 #### 手册大纲
 
-1. **系统要求** — 硬件、操作系统、软件依赖
+1. **系统要求**
+   - 硬件最低要求：4 核 CPU / 16GB 内存 / 20GB 磁盘
+   - 操作系统：Ubuntu 22.04+、Debian 12+、CentOS/RHEL 9+、Alibaba Cloud Linux 3+
+   - 软件依赖：Docker >= 24.0、Docker Compose >= 2.20
+   - 网络要求：5183 端口可用
+
 2. **部署方式**
-   - 生产部署（推荐）：deploy.sh 一键部署脚本（Docker Compose）
-   - Docker Compose 手动部署
-   - 开发测试（仅限）：dev-setup.sh 源码启动脚本
-3. **配置说明** — 环境变量、端口、存储、日志
-4. **基础设施配置** — 添加 Docker 主机（本机模式，系统内置）、添加 K8s 集群
-5. **日常运维** — 服务管理、日志查看、数据备份、版本升级
-6. **故障排查** — 常见问题及解决方案
-7. **安全加固** — TLS 配置、访问控制、网络策略
-8. **卸载** — 完全卸载步骤
+   - **生产部署（推荐）**：`deploy.sh` 一键部署脚本（Docker Compose）
+     - `bash deploy.sh` — 默认全量部署（build + start）
+     - `bash deploy.sh --mode build` — 仅构建镜像
+     - `bash deploy.sh --mode start` — 仅启动服务（使用预构建镜像）
+     - `bash deploy.sh --port 8080` — 指定 Web 服务端口
+     - `bash deploy.sh --no-docker` — 不挂载 Docker Socket（仅 K8s 模式）
+     - `bash deploy.sh --data-dir /opt/data --use-bind-mount` — 使用 bind mount 持久化
+     - `bash deploy.sh --base-path /_digidev` — 子路径部署
+     - `bash deploy.sh --non-interactive` — CI/CD 非交互模式
+     - `bash deploy.sh --uninstall` — 完全卸载
+   - **Docker Compose 手动部署**：`docker compose up -d`
+   - **开发测试（仅限）**：`dev-setup.sh` 源码启动脚本
+     - ⚠️ 仅用于开发和测试，不适用于生产环境
+     - `bash dev-setup.sh` — 前台开发模式
+     - `bash dev-setup.sh --daemon` — 后台运行
+     - `bash dev-setup.sh --install-deps` — 自动安装 Node.js/pnpm
+
+3. **部署架构说明**
+   - AgentOrbit 自身运行在 Docker 容器中（Web + Server 两个容器）
+   - 本机 Docker 模式：通过挂载 `/var/run/docker.sock` 管理宿主机上的 Agent 实例容器
+   - 网络通信：`agentorbit-net` 自定义 bridge 网络，Server 与 Agent 实例容器同网络通信
+   - 数据持久化：`agentorbit-data`（配置/实例/模型数据）、`agentorbit-uploads`（上传文件）
+
+4. **配置说明**
+   - 环境变量配置（`server/.env`）：
+     - 服务配置：`PORT`、`NODE_ENV`、`LOG_LEVEL`
+     - Docker 配置：`DOCKER_SOCKET`、`ENABLE_DOCKER`、`DOCKER_NETWORK`、`HOST_DATA_DIR`
+     - 镜像配置：`OPENCLAW_IMAGE`、`DOCKER_REGISTRY_USERNAME/PASSWORD`
+     - Gateway 认证：`OPENCLAW_GATEWAY_TOKEN/PASSWORD/DEVICE_TOKEN`（仅单实例直连模式需要）
+   - 端口配置：Web 5183（可配置）、Server 3001（内部）
+   - 存储结构：`data/instances/`、`data/infrastructures/`、`data/models/`
+   - 日志管理：json-file 驱动，max-size 10m，max-file 3-5
+
+5. **首次启动配置流程**
+   - 部署完成后访问 `http://<host>:5183`
+   - 进入 Settings → 模型配置，添加模型提供者（API Key、Base URL、Model ID）
+   - 系统自动初始化：Localhost Docker 主机配置、默认镜像配置
+   - 如 `.env` 中存在 `OPENCLAW_MODEL_*` 变量，首次启动自动迁移到 `providers.json`
+
+6. **基础设施配置**
+   - Docker 主机：系统内置 Localhost（自动创建，只读，可测试连接）
+   - K8s 集群：通过 Settings → 基础设施管理添加
+     - 填写 kubeconfig YAML 内容
+     - 配置命名空间（默认 `asdm-agentorbit`）
+     - 设置是否跳过 TLS 验证
+     - 测试连接确认可用后保存
+     - 设为默认集群
+   - 镜像配置：Settings → 镜像配置管理
+     - 每个镜像配置包含：镜像地址、容器端口、挂载路径、CPU/内存默认值、健康检查、K8s 探针、templateEnvVars
+     - `templateEnvVars` 用于注入 Gateway 认证参数（如 `OPENCLAW_GATEWAY_PASSWORD`）和特性开关
+
+7. **日常运维**
+   - 服务管理：`docker compose start/stop/restart`
+   - 日志查看：`docker compose logs -f`
+   - 数据备份：备份 `agentorbit-data` 卷或 `server/data/` 目录
+   - 版本升级：`bash deploy.sh --version v1.x.x` 或 `docker compose pull && docker compose up -d`
+   - ACR 私有镜像拉取：运行 `configure-acr.sh` 配置认证
+
+8. **故障排查**
+   - Docker Socket 权限：确保 `/var/run/docker.sock` 挂载且 nodejs 用户可访问
+   - 实例创建失败：检查 Docker 连接状态（Settings → 基础设施 → 测试连接）
+   - K8s 实例 Gateway 密码不匹配：确认镜像配置的 `templateEnvVars.OPENCLAW_GATEWAY_PASSWORD` 与实例 token 一致
+   - 容器间通信失败：确认 `DOCKER_NETWORK=agentorbit-net` 已设置，实例容器已加入网络
+   - 端口冲突：`ss -tlnp | grep 5183` 检查占用
+
+9. **安全加固**
+   - Gateway 认证：通过镜像配置的 `templateEnvVars` 设置 `OPENCLAW_GATEWAY_AUTH_MODE` 和密码
+   - API Key 保护：界面显示脱敏，API 响应中 maskApiKey，建议通过界面配置而非 `.env`
+   - 非 root 运行：Server 以 nodejs(1001) 用户运行，Web 以 nginx-app 用户运行
+   - 网络隔离：`agentorbit-net` 自定义网络，Server 内部端口不对外暴露
+
+10. **卸载**
+    - Docker Compose 方式：`bash deploy.sh --uninstall`（停止容器 + 删除数据卷）
+    - 手动卸载：`docker compose down -v`
 
 #### 交付物
 
@@ -1172,13 +1253,73 @@ volumes:
 
 #### 手册大纲
 
-1. **快速开始** — 登录、创建第一个 Agent 实例、开始对话
-2. **实例管理** — 创建、启动、停止、删除实例
-3. **对话功能** — 发送消息、工具调用、附件上传、会话管理
-4. **实例切换** — 在多个 Agent 实例间切换
-5. **模型配置** — 切换模型、调整参数
-6. **设置** — 主题、语言、字体大小等个性化配置
-7. **常见问题** — 使用中常见问题解答
+1. **快速开始**
+   - 访问 AgentOrbit Web 界面（`http://<host>:5183`）
+   - 创建第一个 Agent 实例：
+     - 选择部署类型（Docker 或 Kubernetes）
+     - 选择镜像配置（预设镜像或自定义镜像地址）
+     - 配置 CPU/内存（可选，使用默认值）
+     - 选择基础设施（Docker 模式自动使用 Localhost，K8s 模式选择集群）
+     - 点击创建，等待实例状态变为 Running
+   - 开始对话：在聊天页面选择实例，输入消息
+
+2. **实例管理**（InstanceManagerPage）
+   - 实例列表：卡片展示，含状态标识、基础设施名称、资源用量
+   - 创建实例：CreateInstanceDialog 弹窗，含部署类型/镜像/资源/基础设施选择
+   - 启动/停止实例：实例卡片操作按钮
+   - 删除实例：确认弹窗（ConfirmDialog），支持软删除
+   - 实例监控：
+     - 资源统计：CPU/Memory 进度条，颜色分级（绿/黄/红）
+     - 日志查看：终端风格日志弹窗（LogViewer），实时刷新
+     - 健康检查：10s 自动轮询状态
+   - 状态过滤：按 running/stopped/error/creating 过滤
+   - 统计栏：各状态实例数量汇总
+   - 自动刷新：10s 轮询更新
+
+3. **对话功能**（ChatPage）
+   - 发送消息：文本输入 + Enter 发送
+   - 流式响应：实时显示 AI 回复（SSE + WebSocket 双协议）
+   - 工具调用展示：ToolCallDisplay 组件可视化工具执行过程和结果
+   - 附件上传：AttachmentUpload 组件支持文件上传（100MB 限制）
+   - Markdown 渲染：代码高亮、表格、列表等格式
+   - 连接模式切换：ConnectionModeToggle 组件切换 WS/HTTP 连接模式
+
+4. **会话管理**（SessionList）
+   - 会话列表：显示当前实例的所有会话
+   - 创建新会话：点击"新建会话"按钮
+   - 切换会话：点击会话条目切换上下文
+   - 会话自动选择：切换实例时自动选择第一个会话并加载历史
+
+5. **实例切换**（InstanceSwitcher）
+   - 切换器下拉菜单：显示所有可用实例
+   - 实例状态指示：running/stopped/error 状态标识
+   - 切换流程：断开当前连接 → 连接新实例 → 加载会话列表 → 自动选择会话
+
+6. **模型配置**（Settings → 模型配置）
+   - 模型提供者管理：ModelConfigTab 组件
+     - 添加提供者：填写 name/provider/baseUrl/apiKey/modelId 等信息
+     - 编辑提供者：修改配置（API Key 保留原值，避免覆盖）
+     - 设为默认：新创建的实例自动使用默认提供者
+     - 删除提供者：有关联实例时拒绝删除（409 错误）
+   - Agent 全局配置：最大并发数、搜索提供者/搜索 API Key
+
+7. **设置页面**（SettingsPage）
+   - 基础设施管理标签页：
+     - Docker 主机：Localhost 只读卡片，含连接状态和测试按钮
+     - K8s 集群：列表展示 + 增删改 + 连接测试 + 设为默认
+   - 模型配置标签页：模型提供者列表 + Agent 全局配置
+   - 镜像配置标签页：ImageConfigTab
+     - 镜像列表管理：添加/编辑/删除/设为默认
+     - 运行时参数：容器端口、挂载路径、CPU/内存、命令、健康检查、K8s 探针
+     - templateEnvVars 动态增删改：键值对编辑，用于 Gateway 认证参数和特性开关
+   - 系统配置标签页：预留扩展
+
+8. **常见问题**
+   - 实例创建后一直处于 creating 状态 → 检查 Docker/K8s 连接和镜像拉取
+   - 聊天无响应 → 检查模型提供者 API Key 和 Base URL 配置
+   - 切换实例后显示其他实例的会话 → 已修复（会话数据隔离）
+   - WebSocket 连接失败 → 检查代理层和 Gateway 认证配置
+   - K8s 实例连接超时 → 检查 API Server Proxy 和 Pod 状态
 
 #### 交付物
 
@@ -1190,11 +1331,96 @@ volumes:
 
 #### 手册大纲
 
-1. **环境变量完整列表** — 所有支持的环境变量及其说明
-2. **docker-compose 配置参考** — 所有可配置项及默认值
-3. **基础设施配置参考** — Docker 主机配置（本机模式）、K8s 集群配置的字段说明
-4. **Agent 镜像列表** — 支持的 ACP 兼容 Agent 镜像及其配置要求
-5. **API 参考** — 所有 RESTful API 端点列表
+1. **环境变量完整列表**
+   - 服务配置：`PORT`、`NODE_ENV`、`LOG_LEVEL`、`LOG_COLORIZE`
+   - Docker 配置：`DOCKER_SOCKET`、`ENABLE_DOCKER`、`DOCKER_NETWORK`、`HOST_DATA_DIR`、`OPENCLAW_DATA_DIR`、`OPENCLAW_IMAGE`、`DOCKER_REGISTRY_USERNAME/PASSWORD`
+   - Gateway 配置：`OPENCLAW_GATEWAY_URL`、`OPENCLAW_GATEWAY_WS_URL`
+   - Gateway 认证：`OPENCLAW_GATEWAY_TOKEN`、`OPENCLAW_GATEWAY_PASSWORD`、`OPENCLAW_GATEWAY_DEVICE_TOKEN`
+   - 默认模型：`DEFAULT_MODEL`、`ENABLE_TOOLS`、`DEFAULT_TEMPERATURE`、`DEFAULT_MAX_TOKENS`、`REQUEST_TIMEOUT`
+   - 上传配置：`UPLOAD_DIR`、`MAX_FILE_SIZE`
+   - 工具事件：`TOOL_EVENTS_ENABLED`、`TOOL_EVENTS_POLL_INTERVAL`
+   - K8s 配置：`K8S_NAMESPACE`、`K8S_SKIP_TLS_VERIFY`、`STORAGE_CLASS`、`CONFIG_STORAGE_SIZE`、`WORKSPACE_STORAGE_SIZE`、`IMAGE_PULL_SECRET`
+
+2. **docker-compose 配置参考**
+   - Web 服务：镜像、端口映射、依赖、健康检查、日志配置
+   - Server 服务：镜像、端口暴露、环境变量、数据卷（agentorbit-data、agentorbit-uploads、Docker Socket）、健康检查、日志配置
+   - 网络：agentorbit-net（bridge 驱动）
+   - 数据卷：agentorbit-data、agentorbit-uploads
+
+3. **基础设施配置参考**
+   - Docker 主机配置（DockerHostConfig）：
+     - id、name、type、socketPath、isDefault、status、lastTestedAt、createdAt、updatedAt
+     - 系统内置 localhost，不可修改/删除
+   - K8s 集群配置（K8sClusterConfig）：
+     - id、name、type、kubeconfigContent、namespace、skipTlsVerify、isDefault、status、lastTestedAt、createdAt、updatedAt
+     - 级联删除策略：运行中实例 → 拒绝删除（409）；已停止实例 → 允许但警告
+
+4. **镜像配置参考**（ImageConfig）
+   - 核心字段：id、name、image、isDefault、containerPort、configMountPath、workspaceMountPath、configFilePath、defaultCpu、defaultMemory、restartPolicy、command
+   - 健康检查（ImageHealthCheck）：test、intervalSeconds、timeoutSeconds、retries、startPeriodSeconds
+   - K8s 默认值（ImageK8sDefaults）：livenessProbe、readinessProbe（K8sHttpProbe：httpGet、initialDelaySeconds、periodSeconds、timeoutSeconds、failureThreshold）
+   - templateEnvVars：键值对，用于配置文件模板变量替换和容器环境变量注入
+
+5. **模型配置参考**
+   - 模型提供者（ModelProviderConfig）：id、name、provider、baseUrl、apiKey、modelId、alias、reasoning、contextWindow、maxTokens、isDefault、createdAt、updatedAt
+   - Agent 全局配置（AgentConfig）：maxConcurrent、searchProvider、searchApiKey
+   - 实例创建联动：provider→OPENCLAW_MODEL_PROVIDER、baseUrl→OPENCLAW_MODEL_BASE_URL、apiKey→OPENCLAW_MODEL_API_KEY 等
+
+6. **API 参考**
+   - 实例管理 API（`/api/instances`）：
+     - GET / — 列出所有实例
+     - GET /deleted — 列出已软删除实例
+     - GET /type/:type — 按类型查询（docker/kubernetes）
+     - GET /:id — 获取实例详情
+     - POST / — 创建实例
+     - POST /:id/start — 启动实例
+     - POST /:id/stop — 停止实例
+     - DELETE /:id — 删除实例（?removeData=true 清除数据）
+     - POST /:id/restore — 恢复已软删除实例
+     - GET /:id/stats — 获取资源统计
+     - GET /:id/logs — 获取容器日志
+   - 基础设施 API（`/api/infrastructures`）：
+     - GET /docker — 获取本机 Docker 主机配置
+     - POST /docker/:id/test — 测试 Docker 连接
+     - GET /kubernetes — 列出所有 K8s 集群
+     - POST /kubernetes — 添加 K8s 集群
+     - PUT /kubernetes/:id — 更新 K8s 集群
+     - DELETE /kubernetes/:id — 删除 K8s 集群
+     - POST /kubernetes/:id/test — 测试 K8s 连接
+     - POST /kubernetes/:id/set-default — 设为默认
+     - GET /images — 列出所有镜像配置
+     - POST /images — 添加镜像配置
+     - PUT /images/:id — 更新镜像配置
+     - DELETE /images/:id — 删除镜像配置
+     - POST /images/:id/set-default — 设为默认镜像
+   - 模型配置 API（`/api/models`）：
+     - GET /providers — 列出模型提供者（API Key 脱敏）
+     - POST /providers — 添加模型提供者
+     - PUT /providers/:id — 更新模型提供者
+     - DELETE /providers/:id — 删除模型提供者
+     - POST /providers/:id/set-default — 设为默认
+     - GET /agent-config — 获取 Agent 全局配置
+     - PUT /agent-config — 更新 Agent 全局配置
+   - 聊天 API（`/api/chat`）：HTTP SSE 流式聊天
+   - WebSocket（`/ws`）：实时双向通信
+   - 实例代理（`/_instance/{port|oc-id}/*`）：HTTP + WebSocket 透明代理
+   - 认证（`/api/auth`）：Token/密码/设备令牌认证
+   - 上传（`/api/upload`）：文件上传
+   - 健康检查（`/health`）
+
+7. **数据目录结构**
+   ```
+   server/data/
+   ├── instances/
+   │   └── instances.json      # 实例列表（含软删除）
+   ├── infrastructures/
+   │   ├── docker.json          # Docker 主机配置（自动创建 localhost）
+   │   ├── kubernetes.json      # K8s 集群配置列表
+   │   └── images.json          # 镜像配置列表（含 templateEnvVars）
+   └── models/
+       ├── providers.json       # 模型提供者配置列表
+       └── agent-config.json    # Agent 全局配置
+   ```
 
 #### 交付物
 
@@ -1202,32 +1428,46 @@ volumes:
 
 #### 验收标准（Phase 3 整体）
 
-- 管理员手册覆盖从零部署到日常运维的完整流程
-- 用户手册覆盖所有前端功能的操作说明
-- 配置参考手册包含所有可配置项的详细说明
+- 管理员手册覆盖从零部署到日常运维的完整流程，包含 deploy.sh 全部参数说明
+- 用户手册覆盖所有前端功能的操作说明，包含实例管理/聊天/设置三大页面完整操作流程
+- 配置参考手册包含所有环境变量、数据模型字段、API 端点的详细说明
 - 所有手册包含实际操作截图和示例
+- 手册内容与代码实际行为一致，无虚构功能
 
-#### 当前状态（Phase 3）
+#### 编写说明（Phase 3）
 
-Phase 3 尚未开始。Phase 1 和 Phase 2 已全部完成，项目当前功能完整可用，包括：
+Phase 1 和 Phase 2 已全部完成，项目当前功能完整可用。手册须严格基于以下已实现功能编写，不得包含规划中/未实现的功能：
 
 **已实现的完整功能列表**：
 
 | 功能领域 | 功能点 | 对应路由/组件 |
 |---------|--------|-------------|
 | 实例管理 | 创建/启动/停止/删除/软删除/恢复 | `/api/instances` |
-| 实例监控 | 资源统计、日志查看、健康检查 | `/api/instances/:id/stats`, `/api/instances/:id/logs` |
-| 基础设施管理 | Docker 主机（只读）、K8s 集群 CRUD、连接测试 | `/api/infrastructures` |
-| 镜像配置管理 | 镜像配置 CRUD、默认设置、templateEnvVars 管理 | `/api/infrastructures/images` |
-| 模型配置管理 | 模型提供者 CRUD、默认设置、API Key 脱敏 | `/api/models` |
-| 实例代理 | HTTP 代理（/_instance/{port\|oc-id}/*）、WebSocket 代理 | middleware + WS Proxy |
-| 聊天功能 | HTTP SSE 流式、WebSocket 实时、会话管理 | `/api/chat`, `/ws` |
-| 前端界面 | 实例管理页、聊天页、设置页（基础设施/模型/镜像/系统） | InstanceManagerPage, ChatPage, SettingsPage |
-| 部署支持 | Docker Compose 一键部署、源码开发启动 | deploy.sh, dev-setup.sh |
+| 实例监控 | 资源统计（CPU/Memory 进度条）、日志查看（终端风格弹窗）、健康检查 | `/api/instances/:id/stats`, `/api/instances/:id/logs` |
+| 实例状态过滤 | 按 running/stopped/error/creating 过滤，统计栏，10s 自动刷新 | InstanceManagerPage |
+| 基础设施管理 | Docker 主机（只读/测试连接）、K8s 集群 CRUD/测试连接/设为默认 | `/api/infrastructures` |
+| 镜像配置管理 | 镜像配置 CRUD/设为默认、健康检查/K8s 探针/templateEnvVars 动态编辑 | `/api/infrastructures/images` |
+| 模型配置管理 | 模型提供者 CRUD/设为默认/API Key 脱敏、Agent 全局配置 | `/api/models` |
+| 实例代理 | HTTP 代理（/_instance/{port\|oc-id}/*）、WebSocket 代理（Gateway 握手协议转换） | instance-proxy + instance-ws-proxy |
+| 聊天功能 | HTTP SSE 流式、WebSocket 实时、流式响应、工具调用可视化 | `/api/chat`, `/ws` |
+| 会话管理 | 创建/切换/删除会话、会话历史、实例切换时会话隔离 | SessionList + chatStore |
+| 实例切换 | InstanceSwitcher 下拉菜单、WebSocket 时序修复、防重连 | InstanceSwitcher + useInstance |
+| 创建实例弹窗 | 部署类型选择、镜像配置选择、CPU/内存配置、基础设施选择 | CreateInstanceDialog |
+| 部署支持 | deploy.sh（Docker Compose 生产部署）、dev-setup.sh（源码开发启动）、configure-acr.sh（ACR 认证） | deploy.sh, dev-setup.sh |
+| 确认弹窗 | 通用 ConfirmDialog（danger/warning/default 变体），替代原生 window.confirm | ConfirmDialog |
+| 加载反馈 | LoadingOverlay 全局异步操作反馈（loading/error/success） | LoadingOverlay |
 
-**待编写的手册内容**应基于上述已完成功能，面向两类用户：
-1. **管理员**：部署、配置基础设施和模型、日常运维
-2. **终端用户**：创建实例、对话、会话管理
+**手册内容边界**：
+1. **管理员手册**：部署、配置基础设施和模型、日常运维、故障排查
+2. **用户操作手册**：创建实例、对话、会话管理、实例切换、设置页面操作
+3. **配置参考手册**：环境变量、数据模型字段、API 端点、数据目录结构
+
+**注意**：以下功能为规划中，**不应**出现在用户手册的操作说明中（仅可在管理员手册的"规划路线图"章节提及）：
+- WebIDE（Monaco Editor + Terminal）
+- 文件管理系统
+- 多 Agent 调度系统（组队/群聊/任务编排）
+- SSH 远程 Docker 主机模式
+- ASDM Platform 集成（工作空间绑定、多租户隔离）
 
 ---
 
