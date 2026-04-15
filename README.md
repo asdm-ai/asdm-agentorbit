@@ -205,6 +205,10 @@ You may choose either license at your discretion.
 
 Contributions are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) for guidelines.
 
+## Contact
+
+For questions, feedback, or commercial licensing inquiries: [Qiangliha@isoftstone.com](mailto:Qiangliha@isoftstone.com)
+
 ---
 
 *Built by the [ASDM](https://asdm.ai) team*

@@ -205,6 +205,10 @@ pnpm clean            # 清理构建产物
 
 欢迎贡献！请阅读 [CONTRIBUTING.md](./CONTRIBUTING.md) 了解贡献指南。
 
+## 联系方式
+
+如有问题、反馈或商业许可咨询：[Qiangliha@isoftstone.com](mailto:Qiangliha@isoftstone.com)
+
 ---
 
 *由 [ASDM](https://asdm.ai) 团队构建*
