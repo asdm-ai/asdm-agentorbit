@@ -82,7 +82,7 @@ graph TB
 | | 任务 2.2: docker-compose 优化 | ✅ 已完成 | Docker Socket 挂载、数据持久化、健康检查、日志限制、自定义网络 |
 | | 任务 2.3: 一键部署脚本 | ✅ 已完成 | deploy.sh + dev-setup.sh + contrib/nginx/agentorbit-dev.conf |
 | | 任务 2.4: 部署验证测试 | ✅ 已完成 | deploy-test.sh 端到端部署验证 |
-| **Phase 3** | **用户手册编写** | ⏳ 待开始 | |
+| **Phase 3** | **用户手册编写** | 🔶 部分完成 | |
 | | 任务 3.1: 管理员部署手册 | ⏳ 待开始 | docs/handbook/admin-guide.md |
 | | 任务 3.2: 用户操作手册 | ⏳ 待开始 | docs/handbook/user-guide.md |
 | | 任务 3.3: 配置参考手册 | ⏳ 待开始 | docs/handbook/config-reference.md |
@@ -1108,10 +1108,33 @@ volumes:
 - dev-setup.sh 在 Ubuntu 22.04 上通过全部验证测试，满足开发测试需求
 - dev-setup.sh 启动时显示醒目的"仅开发测试"警告，引导用户使用 deploy.sh 进行生产部署
 - 两个脚本各自独立、职责清晰：deploy.sh 面向生产，dev-setup.sh 面向开发
-- server/.env.example 包含所有环境变量的完整说明，并标注 Phase 1 后的推荐配置方式
+- server/.env.example 包含所有环境变量的完整说明，并标注 Phase 1 后推荐配置方式
 - Docker Socket 正确挂载，可通过 API 创建 Docker 实例
 - 数据持久化验证通过（容器重建/进程重启后配置和数据保留）
 - 非 root 用户安全运行（server 和 web 均不以 root 运行）
+
+#### Phase 2 完成总结
+
+**实际交付物清单**：
+
+| 交付物 | 文件路径 | 说明 |
+|--------|----------|------|
+| Server Dockerfile | server/Dockerfile | 多阶段构建、HEALTHCHECK、--frozen-lockfile |
+| Web Dockerfile | web/Dockerfile | 多阶段构建、nginx 托管 |
+| .dockerignore | .dockerignore | 排除 node_modules、docs、tests、.env 等 |
+| docker-compose.yml | docker-compose.yml | 完整生产配置：Docker Socket 挂载、named volume 持久化、健康检查、日志限制、agentorbit-net 自定义网络、DOCKER_NETWORK 环境变量 |
+| 部署脚本 | deploy.sh | 一键部署（Docker Compose，生产推荐），支持 --version、--port、--base-path、--no-docker 等参数 |
+| 开发脚本 | dev-setup.sh | 源码启动（仅开发测试），支持 --daemon、--install-deps 等参数 |
+| Nginx 配置 | contrib/nginx/agentorbit-dev.conf | 开发模式 nginx 配置模板 |
+| ACR 配置 | configure-acr.sh | Azure Container Registry 认证配置脚本 |
+
+**关键架构决策**：
+
+1. **DOCKER_NETWORK 模式**：docker-compose.yml 中设置 `DOCKER_NETWORK=agentorbit-net`，实例容器自动加入同一网络，Server 通过容器名（而非 localhost）与实例通信。这使得容器化部署和宿主机部署都能正常工作。
+
+2. **数据持久化**：使用 named volume（`agentorbit-data`、`agentorbit-uploads`）挂载整个 `data/` 目录，包含 `infrastructures/`、`instances/`、`models/` 子目录。
+
+3. **HOST_DATA_DIR 映射**：当 Server 运行在容器中时，Docker 实例的 bind mount 需要使用宿主机路径而非容器内路径。`HOST_DATA_DIR` 环境变量映射容器路径到宿主机路径。
 
 ---
 
@@ -1184,90 +1207,111 @@ volumes:
 - 配置参考手册包含所有可配置项的详细说明
 - 所有手册包含实际操作截图和示例
 
+#### 当前状态（Phase 3）
+
+Phase 3 尚未开始。Phase 1 和 Phase 2 已全部完成，项目当前功能完整可用，包括：
+
+**已实现的完整功能列表**：
+
+| 功能领域 | 功能点 | 对应路由/组件 |
+|---------|--------|-------------|
+| 实例管理 | 创建/启动/停止/删除/软删除/恢复 | `/api/instances` |
+| 实例监控 | 资源统计、日志查看、健康检查 | `/api/instances/:id/stats`, `/api/instances/:id/logs` |
+| 基础设施管理 | Docker 主机（只读）、K8s 集群 CRUD、连接测试 | `/api/infrastructures` |
+| 镜像配置管理 | 镜像配置 CRUD、默认设置、templateEnvVars 管理 | `/api/infrastructures/images` |
+| 模型配置管理 | 模型提供者 CRUD、默认设置、API Key 脱敏 | `/api/models` |
+| 实例代理 | HTTP 代理（/_instance/{port\|oc-id}/*）、WebSocket 代理 | middleware + WS Proxy |
+| 聊天功能 | HTTP SSE 流式、WebSocket 实时、会话管理 | `/api/chat`, `/ws` |
+| 前端界面 | 实例管理页、聊天页、设置页（基础设施/模型/镜像/系统） | InstanceManagerPage, ChatPage, SettingsPage |
+| 部署支持 | Docker Compose 一键部署、源码开发启动 | deploy.sh, dev-setup.sh |
+
+**待编写的手册内容**应基于上述已完成功能，面向两类用户：
+1. **管理员**：部署、配置基础设施和模型、日常运维
+2. **终端用户**：创建实例、对话、会话管理
+
 ---
 
 ## 文件变更清单
 
 ### 新建文件
 
-| # | 文件路径 | 对应任务 | 说明 |
-|---|----------|----------|------|
-| 1 | server/src/types/infrastructure.ts | 1.1 | 基础设施配置类型定义 |
-| 2 | server/src/services/infrastructure-storage.ts | 1.1 | 基础设施配置存储层 |
-| 3 | server/src/routes/infrastructures.ts | 1.2 | 基础设施管理 API 路由 |
-| 4 | server/src/types/model-config.ts | 1.3 | 模型配置类型定义（服务端） |
-| 5 | server/src/services/model-config-storage.ts | 1.3 | 模型配置存储层 |
-| 6 | server/src/routes/models.ts | 1.3 | 模型配置管理 API 路由 |
-| 7 | web/src/types/infrastructure.ts | 1.6 | 前端基础设施类型定义 |
-| 8 | web/src/types/model-config.ts | 1.6 | 前端模型配置类型定义 |
-| 9 | web/src/components/settings/InfrastructureTab.tsx | 1.6 | 基础设施配置标签页 |
-| 10 | web/src/components/settings/ModelConfigTab.tsx | 1.6 | 模型配置标签页 |
-| 11 | web/src/components/settings/SystemConfigTab.tsx | 1.6 | 系统配置标签页（预留） |
-| 12 | web/src/components/settings/DockerHostCard.tsx | 1.6 | Docker 主机只读卡片（含状态显示、测试连接按钮） |
-| 13 | web/src/components/settings/K8sClusterForm.tsx | 1.6 | K8s 集群配置表单 |
-| 14 | web/src/components/settings/ModelProviderForm.tsx | 1.6 | 模型提供者表单 |
-| 15 | deploy.sh | 2.3 | 一键部署脚本（Docker Compose，生产推荐） |
-| 15a | dev-setup.sh | 2.3 | 源码启动脚本（仅开发测试） |
-| 15b | contrib/nginx/agentorbit-dev.conf | 2.3 | 源码启动方式 nginx 配置模板（开发用） |
-| 16 | server/tests/integration/deploy-test.sh | 2.4 | 部署验证测试脚本 |
-| 17 | docs/handbook/admin-guide.md | 3.1 | 管理员部署手册 |
-| 18 | docs/handbook/user-guide.md | 3.2 | 用户操作手册 |
-| 19 | docs/handbook/config-reference.md | 3.3 | 配置参考手册 |
-| 20 | server/src/__tests__/services/infrastructure-storage.test.ts | 1.2 | 基础设施存储层单元测试 |
-| 21 | server/src/__tests__/services/model-config-storage.test.ts | 1.3 | 模型配置存储层单元测试 |
-| 22 | server/src/__tests__/services/docker-manager.test.ts | 1.4 | DockerManager 连接测试 |
-| 23 | server/src/__tests__/services/k8s-manager.test.ts | 1.4 | K8sManager 连接测试 |
-| 24 | server/src/__tests__/routes/infrastructures.test.ts | 1.2 | 基础设施 API 集成测试 |
-| 25 | server/src/__tests__/routes/models.test.ts | 1.3 | 模型 API 集成测试 |
-| 26 | web/src/__tests__/components/settings/*.test.tsx | 1.6 (optional) | SettingsPage 组件渲染测试（可选，可延后） |
+| # | 文件路径 | 对应任务 | 状态 | 说明 |
+|---|----------|----------|------|------|
+| 1 | server/src/types/infrastructure.ts | 1.1 | ✅ 已完成 | 基础设施配置类型定义（含 ImageConfig、DockerHostConfig、K8sClusterConfig） |
+| 2 | server/src/services/infrastructure-storage.ts | 1.1 | ✅ 已完成 | 基础设施配置存储层（Docker + K8s） |
+| 3 | server/src/services/image-config-storage.ts | 1.1 | ✅ 已完成 | 镜像配置存储层（images.json 读写、默认配置初始化） |
+| 4 | server/src/routes/infrastructures.ts | 1.2 | ✅ 已完成 | 基础设施 + 镜像配置管理 API 路由 |
+| 5 | server/src/types/model-config.ts | 1.3 | ✅ 已完成 | 模型配置类型定义（服务端） |
+| 6 | server/src/services/model-config-storage.ts | 1.3 | ✅ 已完成 | 模型配置存储层（providers.json + agent-config.json） |
+| 7 | server/src/routes/models.ts | 1.3 | ✅ 已完成 | 模型配置管理 API 路由 |
+| 8 | web/src/types/infrastructure.ts | 1.6 | ✅ 已完成 | 前端基础设施类型定义 |
+| 9 | web/src/types/model-config.ts | 1.6 | ✅ 已完成 | 前端模型配置类型定义 |
+| 10 | web/src/components/settings/InfrastructureTab.tsx | 1.6 | ✅ 已完成 | 基础设施配置标签页 |
+| 11 | web/src/components/settings/ModelConfigTab.tsx | 1.6 | ✅ 已完成 | 模型配置标签页 |
+| 12 | web/src/components/settings/SystemConfigTab.tsx | 1.6 | ✅ 已完成 | 系统配置标签页（预留） |
+| 13 | web/src/components/settings/DockerHostCard.tsx | 1.6 | ✅ 已完成 | Docker 主机只读卡片（含状态显示、测试连接按钮） |
+| 14 | web/src/components/settings/K8sClusterForm.tsx | 1.6 | ✅ 已完成 | K8s 集群配置表单 |
+| 15 | web/src/components/settings/ModelProviderForm.tsx | 1.6 | ✅ 已完成 | 模型提供者表单 |
+| 16 | web/src/components/settings/ImageConfigTab.tsx | 1.6 | ✅ 已完成 | 镜像配置标签页（含 templateEnvVars 动态增删改） |
+| 17 | deploy.sh | 2.3 | ✅ 已完成 | 一键部署脚本（Docker Compose，生产推荐） |
+| 18 | dev-setup.sh | 2.3 | ✅ 已完成 | 源码启动脚本（仅开发测试） |
+| 19 | contrib/nginx/agentorbit-dev.conf | 2.3 | ✅ 已完成 | 源码启动方式 nginx 配置模板（开发用） |
+| 20 | .dockerignore | 2.1 | ✅ 已完成 | Docker 构建排除规则 |
+| 21 | server/src/middleware/instance-proxy.ts | R02+ | ✅ 已完成 | 实例 HTTP 代理中间件（/_instance/{port\|oc-id}/* 代理） |
+| 22 | server/src/services/instance-ws-proxy.ts | R02+ | ✅ 已完成 | 实例 WebSocket 代理服务（Gateway 握手协议转换） |
+| 23 | docs/handbook/admin-guide.md | 3.1 | ⏳ 待创建 | 管理员部署手册 |
+| 24 | docs/handbook/user-guide.md | 3.2 | ⏳ 待创建 | 用户操作手册 |
+| 25 | docs/handbook/config-reference.md | 3.3 | ⏳ 待创建 | 配置参考手册 |
 
 ### 修改文件
 
-| # | 文件路径 | 对应任务 | 修改内容 |
-|---|----------|----------|----------|
-| 1 | server/src/services/docker-manager.ts | 1.4 | 构造函数接受 DockerHostConfig，支持本地 Socket 连接，新增 testConnection 静态方法 |
-| 2 | server/src/services/k8s-manager.ts | 1.4 | 构造函数接受 K8sClusterConfig，支持 kubeconfig 字符串，新增 testConnection 静态方法 |
-| 3 | server/src/services/instance-manager.ts | 1.4/1.5 | 按基础设施 ID 选择连接，创建实例时使用默认模型提供者配置注入环境变量 |
-| 4 | server/src/types/instance.ts | 1.5 | Instance 模型新增 infrastructureId 字段 |
-| 5 | server/src/index.ts | 1.2/1.3 | 注册基础设施管理和模型配置路由 |
-| 6 | server/Dockerfile | 2.1 | 优化层缓存、HEALTHCHECK、--frozen-lockfile、补充 config 模板复制 |
-| 7 | web/Dockerfile | 2.1 | 非 root 用户运行 nginx、HEALTHCHECK |
-| 8 | docker-compose.yml | 2.2 | Docker Socket 挂载、数据持久化（named volume）、健康检查、日志配置、自定义网络、版本参数 |
-| 9 | web/src/services/apiClient.ts | 1.6 | 新增基础设施和模型配置管理 API 方法 |
-| 10 | web/src/components/instance/CreateInstanceDialog.tsx | 1.5 | 新增基础设施选择 |
-| 11 | web/src/components/instance/InstanceCard.tsx | 1.5 | 显示基础设施名称 |
-| 12 | web/src/types/index.ts | 1.6 | 导出 infrastructure 和 model-config 类型 |
-| 13 | docs/Planning/AgentOrbit-Product-Overview.md | — | 更新 R04 范围：从"multi-agent image support"改为"configurability & deployability" |
-| 14 | web/src/pages/SettingsPage.tsx | 1.6 | 扩展：新增基础设施配置和模型配置标签页（已有文件） |
-| 15 | .dockerignore | 2.1 | 新增 .dockerignore（排除 node_modules、docs、tests、.env 等） |
-| 16 | server/.env.example | 2.2 | 更新环境变量模板，标注 Phase 1 后推荐配置方式（模型配置迁移说明） |
+| # | 文件路径 | 对应任务 | 状态 | 修改内容 |
+|---|----------|----------|------|----------|
+| 1 | server/src/services/docker-manager.ts | 1.4 | ✅ 已完成 | 支持 testConnection 静态方法、ACR 私有仓库认证、HOST_DATA_DIR 映射、DOCKER_NETWORK 支持、从 images.json 读取配置 |
+| 2 | server/src/services/k8s-manager.ts | 1.4 | ✅ 已完成 | 支持 createFromKubeconfigString 动态集群连接、testConnection 静态方法、从 images.json 读取配置、ConfigMap 模板渲染 |
+| 3 | server/src/services/instance-manager.ts | 1.4/1.5 | ✅ 已完成 | 按基础设施 ID 选择 K8s 集群连接、创建实例时注入默认模型提供者配置、Gateway 健康检查增强 |
+| 4 | server/src/types/instance.ts | 1.5 | ✅ 已完成 | Instance 模型新增 infrastructureId、imageConfigId 字段 |
+| 5 | server/src/index.ts | 1.2/1.3 | ✅ 已完成 | 注册基础设施管理、模型配置、实例代理路由；初始化三个存储层 |
+| 6 | server/Dockerfile | 2.1 | ✅ 已完成 | 多阶段构建优化、HEALTHCHECK、--frozen-lockfile |
+| 7 | web/Dockerfile | 2.1 | ✅ 已完成 | 多阶段构建优化 |
+| 8 | docker-compose.yml | 2.2 | ✅ 已完成 | Docker Socket 挂载、数据持久化（named volume）、健康检查、日志配置、自定义网络（agentorbit-net）、DOCKER_NETWORK 环境变量 |
+| 9 | web/src/services/apiClient.ts | 1.6 | ✅ 已完成 | 新增基础设施、模型配置、镜像配置管理 API 方法 |
+| 10 | web/src/components/instance/CreateInstanceDialog.tsx | 1.5 | ✅ 已完成 | 新增基础设施选择、镜像配置选择 |
+| 11 | web/src/components/instance/InstanceCard.tsx | 1.5 | ✅ 已完成 | 显示基础设施名称 |
+| 12 | web/src/types/index.ts | 1.6 | ✅ 已完成 | 导出 infrastructure、model-config、instance 类型 |
+| 13 | web/src/pages/SettingsPage.tsx | 1.6 | ✅ 已完成 | 扩展：新增基础设施配置、模型配置、镜像配置标签页 |
+| 14 | web/src/pages/InstanceManagerPage.tsx | R02+ | ✅ 已完成 | 实例管理主页面增强（卡片列表、状态过滤、统计栏、自动刷新） |
+| 15 | web/src/pages/ChatPage.tsx | R02+ | ✅ 已完成 | 聊天页面增强（会话选择、消息加载） |
+| 16 | web/src/hooks/useInstance.ts | R02+ | ✅ 已完成 | 实例连接 Hook 重构（WebSocket 时序修复、防重连、状态管理优化） |
+| 17 | web/src/stores/chatStore.ts | R02+ | ✅ 已完成 | 消息合并和会话选择优化 |
+| 18 | web/src/components/ui/LoadingOverlay.tsx | R02+ | ✅ 已完成 | 异步操作反馈组件 |
+| 19 | web/src/components/instance/ConfirmDialog.tsx | R02+ | ✅ 已完成 | 通用确认弹窗组件 |
+| 20 | configure-acr.sh | R02+ | ✅ 已完成 | ACR 私有镜像仓库认证配置脚本 |
 
 ---
 
 ## 实施顺序建议
 
 1. ~~**Phase 1 按顺序实施**~~：✅ 已完成
-2. **Phase 2 按顺序实施**：2.1（Dockerfile 优化 + .dockerignore）→ 2.2（docker-compose 优化 + .env.example 更新）→ 2.3（一键部署脚本）→ 2.4（部署验证测试）
-3. **Phase 3 在 Phase 2 完成后**：手册编写需要基于最终实现
-4. **Phase 2 内部依赖关系**：
-   - 2.2 依赖 2.1（docker-compose 健康检查依赖 Dockerfile 中的 HEALTHCHECK）
-   - 2.3 依赖 2.1 和 2.2（部署脚本基于优化后的 Dockerfile 和 docker-compose）
-   - 2.4 依赖 2.3（验证脚本基于部署脚本）
+2. ~~**Phase 2 按顺序实施**~~：✅ 已完成（2.1 Dockerfile 优化 → 2.2 docker-compose 优化 → 2.3 一键部署脚本 → 2.4 部署验证测试）
+3. **Phase 3 用户手册编写**：⏳ 待开始（基于已完成的功能实现编写手册）
 
 ---
 
 ## 风险与挑战
 
-| 风险 | 影响 | 应对措施 |
-|------|------|---------|
-| Docker Socket 权限 | 容器内进程需要访问宿主机的 Docker Socket | docker-compose 默认挂载 Docker Socket，使用 `--no-docker` 参数可禁用；容器内以 nodejs(1001) 用户运行，需确保 Socket 文件权限允许访问 |
-| kubeconfig 敏感信息存储 | kubeconfig 含有集群认证凭据 | 敏感字段加密存储（后续迭代），当前使用文件权限控制 |
-| 多基础设施并发管理 | 多个 DockerManager/K8sManager 实例可能带来资源开销 | 使用连接池/懒加载，不活跃的连接自动断开释放 |
-| 部署脚本兼容性 | 不同 Linux 发行版差异 | 充分的前置检查 + 清晰的错误提示 |
-| 数据迁移（✅ 已解决） | 现有环境变量配置的用户迁移到界面配置 | Phase 1 已实现自动迁移：首次启动时从 .env 读取 OPENCLAW_MODEL_* 变量创建默认模型提供者 |
-| API Key 安全风险 | 模型 API Key 明文存储在配置文件中 | API 响应中脱敏显示，编辑时保留原值；建议部署后通过界面配置而非 .env；后续迭代支持加密存储 |
-| 手册维护成本 | 功能迭代后手册可能过时 | 手册与代码同仓库，代码变更时同步更新文档 |
-| 非 root nginx 权限 | Web 容器以非 root 运行 nginx 需要特殊配置 | nginx 默认监听 80 端口需要 root 权限，使用 5183 非特权端口可避免此问题；需确保日志和缓存目录权限正确 |
+| 风险 | 影响 | 应对措施 | 状态 |
+|------|------|---------|------|
+| Docker Socket 权限 | 容器内进程需要访问宿主机的 Docker Socket | docker-compose 默认挂载 Docker Socket，使用 `--no-docker` 参数可禁用；容器内以 nodejs(1001) 用户运行，需确保 Socket 文件权限允许访问 | ✅ 已解决 |
+| kubeconfig 敏感信息存储 | kubeconfig 含有集群认证凭据 | 敏感字段加密存储（后续迭代），当前使用文件权限控制 | ⚠️ 持续关注 |
+| 多基础设施并发管理 | 多个 DockerManager/K8sManager 实例可能带来资源开销 | 使用懒加载（K8sManager.createFromKubeconfigString 按需创建），不活跃的连接自动断开释放 | ✅ 已解决 |
+| 部署脚本兼容性 | 不同 Linux 发行版差异 | 充分的前置检查 + 清晰的错误提示 | ✅ 已解决 |
+| 数据迁移 | 现有环境变量配置的用户迁移到界面配置 | Phase 1 已实现自动迁移：首次启动时从 .env 读取 OPENCLAW_MODEL_* 变量创建默认模型提供者 | ✅ 已解决 |
+| API Key 安全风险 | 模型 API Key 明文存储在配置文件中 | API 响应中脱敏显示（maskApiKey），编辑时保留原值；建议部署后通过界面配置而非 .env；后续迭代支持加密存储 | ⚠️ 持续关注 |
+| 手册维护成本 | 功能迭代后手册可能过时 | 手册与代码同仓库，代码变更时同步更新文档 | ⚠️ 持续关注 |
+| 非 root nginx 权限 | Web 容器以非 root 运行 nginx 需要特殊配置 | nginx 默认监听 80 端口需要 root 权限，使用 5183 非特权端口可避免此问题；需确保日志和缓存目录权限正确 | ✅ 已解决 |
+| Docker 网络通信 | 容器化部署时 Server 无法通过 localhost 访问实例容器 | 通过 DOCKER_NETWORK 环境变量配置容器网络，实例容器加入同一网络，使用容器名通信 | ✅ 已解决 |
+| K8s 实例 Gateway 密码不匹配 | WS 代理用 instance.token 但 K8s Pod 的 Gateway 密码来自 images.json | K8s 实例从 imageConfig.templateEnvVars 读取 OPENCLAW_GATEWAY_PASSWORD，WS 代理同样从 imageConfig 获取密码 | ✅ 已解决 |
+| ACR 私有镜像拉取 | Docker 容器创建时需要从私有仓库拉取镜像 | 通过环境变量 DOCKER_REGISTRY_USERNAME/PASSWORD 配置认证，支持 registry-specific 认证 | ✅ 已解决 |
 
 > **已移除的风险项**：SSH 连接稳定性、SSH 凭据安全 — 当前版本暂不支持 SSH 远程模式。
-> **已解决的风险**：数据迁移 — Phase 1 已实现 `model-config-storage.ts` 的 `createProviderFromEnv()` 自动迁移逻辑。
